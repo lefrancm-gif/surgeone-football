@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>SurgeOne Football — Surgitec Robotics</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css" />
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://unpkg.com/three@0.128.0/build/three.min.js"></script>
+</head>
+<body>
+<div id="app">
+  <div class="net-badge" id="net-badge"></div>
+
+  <!-- ====================== MENU PRINCIPAL ====================== -->
+  <section id="screen-menu" class="screen active">
+    <div class="bg-grid"></div>
+    <div class="bg-glow"></div>
+    <header class="brand">
+      <img src="assets/surgitec_logo.png" alt="Surgitec Robotics" class="brand-logo"/>
+    </header>
+    <div class="menu-wrap">
+      <h1 class="game-title"><span class="t-surge">SURGE</span><span class="t-one">ONE</span> <span class="t-fb">FOOTBALL</span></h1>
+      <p class="tagline">L'arène robotique chirurgicale · 5 contre 5 · Montpellier — Amiens — Paris</p>
+      <div class="menu-buttons">
+        <button class="btn btn-primary" data-goto="exhibition"><span class="bi">▶</span> Match Amical</button>
+        <button class="btn" data-goto="championship"><span class="bi">🏆</span> Championnat</button>
+        <button class="btn" data-goto="cup"><span class="bi">🥇</span> Coupe des Villes</button>
+        <button class="btn" data-goto="online"><span class="bi">🌐</span> Compétition en ligne</button>
+        <button class="btn btn-ghost" data-goto="controls"><span class="bi">🎮</span> Manette & Commandes</button>
+      </div>
+      <div class="lang-row">
+        <span>🎙️ Commentaire</span>
+        <div class="seg" id="lang-seg">
+          <button data-v="fr">FR</button>
+          <button data-v="en">EN</button>
+          <button data-v="br">🇧🇷 BR</button>
+        </div>
+      </div>
+      <p class="online-note">Compétition en ligne — <span>pair-à-pair WebRTC</span></p>
+    </div>
+    <footer class="foot">© Surgitec Robotics · Univers SurgeOne</footer>
+  </section>
+
+  <!-- ====================== SETUP MATCH AMICAL ====================== -->
+  <section id="screen-exhibition" class="screen">
+    <div class="bg-grid"></div>
+    <div class="setup">
+      <button class="back" data-goto="menu">‹ Retour</button>
+      <h2 class="sub-title">Match Amical</h2>
+      <div class="setup-grid">
+        <div class="panel">
+          <h3>Équipe joueur</h3>
+          <div id="ex-team-a" class="team-pick"></div>
+        </div>
+        <div class="vs-badge">VS</div>
+        <div class="panel">
+          <h3>Adversaire</h3>
+          <div id="ex-team-b" class="team-pick"></div>
+        </div>
+      </div>
+      <div class="opts-row">
+        <div class="opt"><span>Joueurs humains</span>
+          <div class="seg" id="ex-humans">
+            <button data-v="1" class="on">1 (vs IA)</button>
+            <button data-v="2">2 (manettes)</button>
+          </div>
+        </div>
+        <div class="opt"><span>Durée mi-temps</span>
+          <div class="seg" id="ex-duration">
+            <button data-v="60">1:00</button>
+            <button data-v="120" class="on">2:00</button>
+            <button data-v="180">3:00</button>
+          </div>
+        </div>
+        <div class="opt"><span>Difficulté IA</span>
+          <div class="seg" id="ex-diff">
+            <button data-v="0.75">Facile</button>
+            <button data-v="1" class="on">Normal</button>
+            <button data-v="1.3">Pro</button>
+          </div>
+        </div>
+      </div>
+      <button id="ex-start" class="btn btn-primary big">Coup d'envoi</button>
+    </div>
+  </section>
+
+  <!-- ====================== CHAMPIONNAT ====================== -->
+  <section id="screen-championship" class="screen">
+    <div class="bg-grid"></div>
+    <div class="setup">
+      <button class="back" data-goto="menu">‹ Retour</button>
+      <h2 class="sub-title">Championnat — Compose ta Dream Team</h2>
+      <p class="hint">Recrute librement <b>5 robots SurgeOne</b> (4 de champ + 1 gardien, mis en dernier) parmi tous les modèles, donne un nom à ton club, puis affronte les autres villes en saison.</p>
+      <div class="champ-grid">
+        <div class="panel">
+          <h3>Ton club</h3>
+          <input id="champ-name" class="club-input" maxlength="18" placeholder="Nom de ton club…" value="SurgeOne United"/>
+          <div class="color-row" id="champ-colors"></div>
+          <h4>Effectif (<span id="champ-count">0</span>/5)</h4>
+          <div id="champ-squad" class="squad-slots"></div>
+        </div>
+        <div class="panel">
+          <h3>Modèles disponibles</h3>
+          <div id="champ-roster" class="roster"></div>
+        </div>
+      </div>
+      <button id="champ-start" class="btn btn-primary big" disabled>Démarrer la saison</button>
+    </div>
+  </section>
+
+  <!-- ====================== COUPE ====================== -->
+  <section id="screen-cup" class="screen">
+    <div class="bg-grid"></div>
+    <div class="setup">
+      <button class="back" data-goto="menu">‹ Retour</button>
+      <h2 class="sub-title">Coupe des Villes</h2>
+      <p class="hint">Ville contre ville — chaque cité aligne son effectif officiel de 5 robots SurgeOne. Choisis ta ville, gagne le tournoi.</p>
+      <div id="cup-teams" class="team-pick big-pick"></div>
+      <div id="cup-bracket" class="bracket"></div>
+      <button id="cup-start" class="btn btn-primary big" disabled>Lancer la coupe</button>
+    </div>
+  </section>
+
+  <!-- ====================== COMMANDES ====================== -->
+  <section id="screen-controls" class="screen">
+    <div class="bg-grid"></div>
+    <div class="setup">
+      <button class="back" data-goto="menu">‹ Retour</button>
+      <h2 class="sub-title">Manette & Commandes</h2>
+      <div class="ctrl-grid">
+        <div class="panel">
+          <h3>🎮 Manette — <span style="color:var(--muted);font-size:13px">Xbox / PlayStation</span></h3>
+          <ul class="keymap">
+            <li><kbd>Stick G</kbd> Déplacement du robot</li>
+            <li><kbd>A</kbd><kbd>✕</kbd> Passe courte <small style="color:var(--muted)">(maintenir = passe longue)</small></li>
+            <li><kbd>B</kbd><kbd>◯</kbd> Tir <small style="color:var(--muted)">(maintenir = puissance)</small></li>
+            <li><kbd>X</kbd><kbd>▢</kbd> Tacle / Changer de robot</li>
+            <li><kbd>RB</kbd><kbd>R1</kbd> Dribble (passement de jambe)</li>
+            <li><kbd>Y</kbd><kbd>△</kbd> Pouvoir spécial <small style="color:var(--muted)">(jauge pleine)</small></li>
+            <li><kbd>LB</kbd><kbd>L1</kbd> Centre lobé (passe aérienne)</li>
+            <li><kbd>RT</kbd><kbd>R2</kbd> Course rapide (sprint)</li>
+            <li><kbd>LT</kbd><kbd>L2</kbd> Course lente (contrôle)</li>
+            <li><kbd>≡</kbd> Start / Options : Pause</li>
+          </ul>
+          <p class="hint" style="text-align:left;margin:8px 0 0;font-size:13px">Manette en mode standard (XInput). Xbox, PlayStation (DualShock/DualSense) et manettes génériques compatibles.</p>
+          <p id="pad-status" class="pad-status">Aucune manette détectée — branche-la et appuie sur un bouton.</p>
+        </div>
+        <div class="panel">
+          <h3>⌨️ Clavier — Joueur 1</h3>
+          <ul class="keymap">
+            <li><kbd>Z Q S D</kbd> / <kbd>Flèches</kbd> Déplacement</li>
+            <li><kbd>Espace</kbd> Tir (maintenir = puissance)</li>
+            <li><kbd>J</kbd> Passe courte · maintien = passe longue</li>
+            <li><kbd>H</kbd> Centre lobé (passe aérienne)</li>
+            <li><kbd>V</kbd> Dribble (passement de jambe)</li>
+            <li><kbd>K</kbd> Tacle / Changer de robot</li>
+            <li><kbd>Maj</kbd> Course rapide · <kbd>C</kbd> Course lente</li>
+            <li><kbd>L</kbd> Pouvoir spécial · <kbd>Échap</kbd> Pause</li>
+          </ul>
+          <h3 style="margin-top:18px">Joueur 2 (clavier)</h3>
+          <p class="hint"><kbd>Flèches</kbd> bouger · <kbd>.</kbd> tir · <kbd>,</kbd> passe · <kbd>P</kbd> lob · <kbd>M</kbd> tacle · <kbd>/</kbd> sprint · <kbd>\</kbd> lent · <kbd>N</kbd> spécial — ou une 2ᵉ manette.</p>
+        </div>
+      </div>
+      <div class="panel vol-panel">
+        <h3>🔊 Volume</h3>
+        <div class="vol-row">
+          <label>Effets sonores</label>
+          <input type="range" id="vol-sfx" min="0" max="100" step="1"/>
+          <span class="vol-val" id="vol-sfx-val">80%</span>
+        </div>
+        <div class="vol-row">
+          <label>Commentaire (voix)</label>
+          <input type="range" id="vol-voice" min="0" max="100" step="1"/>
+          <span class="vol-val" id="vol-voice-val">100%</span>
+        </div>
+        <div class="vol-row">
+          <label>🎵 Musique</label>
+          <input type="range" id="vol-music" min="0" max="100" step="1"/>
+          <span class="vol-val" id="vol-music-val">50%</span>
+        </div>
+        <div class="vol-row" style="margin-top:6px;align-items:flex-start">
+          <label style="margin-top:6px">🎶 Thème musical</label>
+          <div class="seg seg-sm" id="music-seg" style="flex:1;flex-wrap:wrap;border-radius:12px">
+            <button data-v="auto">Auto</button>
+            <button data-v="epic">Épique</button>
+            <button data-v="retro">Rétro</button>
+            <button data-v="groove">Groove</button>
+            <button data-v="drums">Tambours</button>
+            <button data-v="electro">Électro</button>
+            <button data-v="chill">Chill</button>
+            <button data-v="rnd">Aléa.</button>
+          </div>
+        </div>
+        <div class="vol-row" style="margin-top:6px">
+          <label>🎬 Rendu graphique</label>
+          <div class="seg" id="render-seg" style="max-width:220px">
+            <button data-v="3d">3D</button>
+            <button data-v="2d">2D</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ====================== COMPÉTITION EN LIGNE ====================== -->
+  <section id="screen-online" class="screen">
+    <div class="bg-grid"></div>
+    <div class="setup">
+      <button class="back" data-goto="menu">‹ Retour</button>
+      <h2 class="sub-title">Compétition en ligne</h2>
+      <p class="hint">1 contre 1 sur Internet — un joueur <b>héberge</b> et partage un <b>code</b>, l'autre le <b>rejoint</b>. Connexion pair-à-pair (WebRTC).</p>
+
+      <div id="online-choice" class="online-grid">
+        <div class="panel online-card">
+          <h3>🛰️ Héberger</h3>
+          <p>Crée la partie, choisis les villes, obtiens un code à partager.</p>
+          <button class="btn btn-primary" id="btn-host">Héberger</button>
+        </div>
+        <div class="panel online-card">
+          <h3>🔗 Rejoindre</h3>
+          <p>Entre le code de ton adversaire pour le rejoindre.</p>
+          <input id="join-code" class="club-input" maxlength="6" placeholder="CODE" autocomplete="off"/>
+          <button class="btn btn-primary" id="btn-join">Rejoindre</button>
+        </div>
+      </div>
+
+      <!-- configuration hôte -->
+      <div id="online-host-cfg" class="hidden">
+        <div class="setup-grid">
+          <div class="panel"><h3>Ta ville (toi = hôte)</h3><div id="on-team-a" class="team-pick"></div></div>
+          <div class="vs-badge">VS</div>
+          <div class="panel"><h3>Ville adverse (invité)</h3><div id="on-team-b" class="team-pick"></div></div>
+        </div>
+        <div class="opts-row">
+          <div class="opt"><span>Durée mi-temps</span>
+            <div class="seg" id="on-duration">
+              <button data-v="60">1:00</button><button data-v="120" class="on">2:00</button><button data-v="180">3:00</button>
+            </div>
+          </div>
+          <div class="opt"><span>Difficulté gardiens IA</span>
+            <div class="seg" id="on-diff"><button data-v="0.85">Souple</button><button data-v="1" class="on">Normal</button><button data-v="1.2">Vif</button></div>
+          </div>
+        </div>
+        <button id="on-create" class="btn btn-primary big">Créer la partie</button>
+      </div>
+
+      <!-- statut / code -->
+      <div id="online-status" class="hidden">
+        <div class="net-code-label" id="net-code-label">Code de la partie</div>
+        <div class="net-code" id="net-code">----</div>
+        <p id="net-msg" class="net-msg">…</p>
+        <div class="net-spinner" id="net-spinner"></div>
+        <button class="btn btn-ghost" id="net-cancel">Annuler</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ====================== MATCH (canvas) ====================== -->
+  <section id="screen-match" class="screen match">
+    <div class="hud-top">
+      <div class="hud-team left">
+        <span class="dot" id="hud-dot-a"></span>
+        <span class="hud-name" id="hud-name-a">Montpellier</span>
+      </div>
+      <div class="hud-center">
+        <div class="hud-score" id="hud-score">0 — 0</div>
+        <div class="hud-timer" id="hud-timer">02:00</div>
+        <div class="hud-half" id="hud-half">1ʳᵉ mi-temps</div>
+      </div>
+      <div class="hud-team right">
+        <span class="hud-name" id="hud-name-b">Amiens</span>
+        <span class="dot" id="hud-dot-b"></span>
+      </div>
+    </div>
+    <canvas id="field" width="1520" height="900"></canvas>
+    <div id="stage3d"></div>
+    <div id="so-info" class="so-info"></div>
+    <div id="replay-badge" class="replay-badge">⟲ REPLAY</div>
+    <div class="hud-bottom">
+      <div class="meter-block">
+        <span class="meter-label">SPRINT</span>
+        <div class="meter"><div class="meter-fill stamina" id="m-stamina"></div></div>
+      </div>
+      <div class="ctrl-hint" id="ctrl-hint">Espace: tir · J: passe · K: tacle/switch · Maj: sprint · L: spécial</div>
+      <div class="meter-block">
+        <span class="meter-label">SPÉCIAL</span>
+        <div class="meter"><div class="meter-fill special" id="m-special"></div></div>
+      </div>
+    </div>
+
+    <!-- overlays -->
+    <div id="overlay-kickoff" class="overlay"></div>
+    <div id="overlay-goal" class="overlay goal-overlay"><div class="goal-text">GOAL&nbsp;!</div><div class="goal-sub"></div></div>
+    <div id="overlay-pause" class="overlay">
+      <div class="ov-card">
+        <h2>Pause</h2>
+        <button class="btn btn-primary" id="resume">Reprendre</button>
+        <button class="btn btn-ghost" id="quit-match">Quitter le match</button>
+      </div>
+    </div>
+    <div id="overlay-result" class="overlay">
+      <div class="ov-card">
+        <h2 id="result-title">Fin du match</h2>
+        <div id="result-score" class="result-score">0 — 0</div>
+        <div id="result-extra" class="result-extra"></div>
+        <button class="btn btn-primary" id="result-next">Continuer</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ====================== ÉCRAN SAISON / TOURNOI ====================== -->
+  <section id="screen-table" class="screen">
+    <div class="bg-grid"></div>
+    <div class="setup">
+      <button class="back" data-goto="menu">‹ Quitter</button>
+      <h2 class="sub-title" id="table-title">Classement</h2>
+      <div id="table-body" class="standings"></div>
+      <div id="bracket-body" class="bracket"></div>
+      <button id="table-next" class="btn btn-primary big">Match suivant</button>
+    </div>
+  </section>
+
+</div>
+<script src="game.js"></script>
+</body>
+</html>
