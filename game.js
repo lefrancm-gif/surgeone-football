@@ -645,7 +645,7 @@ function makeSquad(team,side){
       role:f.role, lineFrac:f.line, laneY:f.lane,
       cooldown:0, stamina:1, special:0, actCd:0, // jauges
       stunned:0, buff:0, buffType:null, passHold:0,
-      sprintMode:false, slowMode:false, speedMul:1,
+      sprintMode:false, slowMode:false, speedMul:1, kickAnim:0,
       armPhase:Math.random()*6,
     };
   });
@@ -934,7 +934,7 @@ function makeSnapshot(){
   return {
     ball:{x:G.ball.x,y:G.ball.y,z:G.ball.z||0,spin:G.ball.spin,r:G.ball.r},
     bots:G.bots.map(b=>({x:b.x,y:b.y,facing:b.facing,armPhase:b.armPhase,team:b.team,role:b.role,idx:b.idx,r:b.r,
-      buff:0,buffType:null,stunned:0,celebrate:false,
+      buff:0,buffType:null,stunned:0,celebrate:false,ka:b.kickAnim||0,kit:b.kit,
       ctrl:(b===ctrlA)||(G.humans===2&&b===ctrlB)})),
   };
 }
@@ -1178,7 +1178,7 @@ function afterPass(b,t){ // auto-switch vers le receveur (joueur humain solo)
 }
 /* passe au ras du sol */
 function groundPassTo(b,tgt,power){
-  const ball=G.ball; ball.lastKickX=b.x; ball.lastKickSide=b.side;
+  const ball=G.ball; ball.lastKickX=b.x; ball.lastKickSide=b.side; b.kickAnim=0.8;
   const dx=tgt.x-ball.x,dy=tgt.y-ball.y,d=Math.hypot(dx,dy)||1;
   const acc=(b.team.bonus==='Précision de passe')?1.08:1;
   ball.vx=dx/d*power*acc; ball.vy=dy/d*power*acc; ball.z=0; ball.vz=0;
@@ -1187,7 +1187,7 @@ function groundPassTo(b,tgt,power){
 }
 /* passe aérienne (lob / centre) : le ballon décolle et retombe */
 function lobPassTo(b,tgt,power){
-  const ball=G.ball; ball.lastKickX=b.x; ball.lastKickSide=b.side;
+  const ball=G.ball; ball.lastKickX=b.x; ball.lastKickSide=b.side; b.kickAnim=0.9;
   const dx=tgt.x-ball.x,dy=tgt.y-ball.y,d=Math.hypot(dx,dy)||1;
   ball.vx=dx/d*power*0.85; ball.vy=dy/d*power*0.85;
   ball.vz = 6.5 + d*0.012;        // impulsion verticale ∝ distance
@@ -1219,6 +1219,7 @@ function doCross(b){
 function doShoot(b,power,useFacing,spread){
   const ball=G.ball;
   ball.lastKickX=b.x; ball.lastKickSide=b.side;     // pour valider la distance du but
+  b.kickAnim=1;                                      // geste de frappe
   const attackingRight=b.side==='A';
   const goalX= attackingRight?PITCH.x+PITCH.w+10:PITCH.x-10;
   let dx, dy;
@@ -1247,7 +1248,7 @@ function doShoot(b,power,useFacing,spread){
   if(b.buffType==='laser')b.buffType=null;
 }
 function tackle(b){
-  if(b.cooldown>0)return; b.cooldown=0.42;
+  if(b.cooldown>0)return; b.cooldown=0.42; b.kickAnim=0.9;
   const ball=G.ball;
   // élan de tacle vers l'avant
   b.vx+=Math.cos(b.facing)*4.4; b.vy+=Math.sin(b.facing)*4.4;
@@ -1321,8 +1322,9 @@ function integrateBot(b,dt){
   b.x+=b.vx; b.y+=b.vy;
   b.x=clamp(b.x,PITCH.x+b.r-30,PITCH.x+PITCH.w-b.r+30);
   b.y=clamp(b.y,PITCH.y+b.r-10,PITCH.y+PITCH.h-b.r+10);
-  // anim bras
+  // anim bras + décroissance du geste de frappe
   b.armPhase+=dt*(2+sp*0.4);
+  if(b.kickAnim>0) b.kickAnim=Math.max(0,b.kickAnim-dt*3.4);
   // facing lissé vers vélocité si bouge
   if(sp>0.6 && b.role!=='keeper'){ const f=Math.atan2(b.vy,b.vx); b.facing=lerpAngle(b.facing,f,0.25); }
   // switch en attente (après passe)
@@ -2035,9 +2037,10 @@ function ledJoint(x,y,r,ring,glow){
 }
 function drawRobot(b,controlled){
   const R=b.r;
-  // saut de célébration
+  // saut de célébration + fente de frappe
   const hop = (b.celebrate && G.cele)? Math.abs(Math.sin((G.cele.t + b.idx*0.35)*7.5))*10 : 0;
-  ctx.save();ctx.translate(b.x,b.y-hop);
+  const kp = Math.sin(Math.min(1,b.kickAnim||0)*Math.PI);
+  ctx.save();ctx.translate(b.x+Math.cos(b.facing)*kp*7, b.y-hop+Math.sin(b.facing)*kp*7);
   // ombre (reste au sol → compensée par le saut)
   const ssc=Math.max(0.45,1-hop*0.035);
   ctx.fillStyle=`rgba(0,0,0,${0.30*ssc})`;
@@ -2675,7 +2678,8 @@ function buildRobot3D(bot){
   const spMat=new THREE.SpriteMaterial({map:getRobotTexture(),transparent:true,depthWrite:false,alphaTest:0.4,color:lightenHex(bot.kit||bot.team.color,0.7)});
   const sp=new THREE.Sprite(spMat); const ar=461/854, hgt=11.2;
   sp.scale.set(hgt*ar, hgt, 1); sp.center.set(0.5,0.0); sp.position.y=0.15; g.add(sp);
-  return { group:g, sprite:sp, spMat, gring, ringMat, teamHex:teamCol.getHex(), kit:teamCol.getHex(), sprite3d:true };
+  return { group:g, sprite:sp, spMat, gring, ringMat, teamHex:teamCol.getHex(), kit:teamCol.getHex(),
+           spW:hgt*ar, spH:hgt, sprite3d:true };
 }
 function build3DForMatch(){
   if(!init3D()) return;
@@ -2685,6 +2689,10 @@ function build3DForMatch(){
   const ball=new THREE.Mesh(new THREE.SphereGeometry(G.ball.r*SC*1.1,28,22),
     new THREE.MeshStandardMaterial({map:makeBallTexture(),roughness:0.45,metalness:0.05}));
   ball.castShadow=true; R3.ball=ball; R3.scene.add(ball);
+  // traînée lumineuse du ballon (frappes puissantes)
+  const gt=makeGlowTexture(); R3.btrail=[]; R3.btrailI=0;
+  for(let i=0;i<10;i++){ const s=new THREE.Sprite(new THREE.SpriteMaterial({map:gt,transparent:true,depthWrite:false,color:0xFFF0C8,opacity:0}));
+    s.scale.set(1.6,1.6,1); R3.scene.add(s); R3.btrail.push({sp:s,life:0}); }
   // flèche de visée
   const aim=new THREE.Mesh(new THREE.BoxGeometry(1,0.12,0.5),
     new THREE.MeshStandardMaterial({color:0xF5A623,emissive:0xF5A623,emissiveIntensity:0.8,transparent:true,opacity:0.85}));
@@ -2699,6 +2707,7 @@ function dispose3DMatch(){
   if(R3.soShooter){R3.scene.remove(R3.soShooter.group);R3.soShooter=null;}
   if(R3.soKeeper){R3.scene.remove(R3.soKeeper.group);R3.soKeeper=null;}
   if(R3.soBall){R3.scene.remove(R3.soBall);R3.soBall=null;}
+  if(R3.btrail){R3.btrail.forEach(tr=>R3.scene.remove(tr.sp));R3.btrail=null;}
   R3._soShooterBot=null;
   document.body.classList.remove('shootout');
 }
@@ -2776,20 +2785,38 @@ function render3D(){
     else { const ctrlA=b.side==='A'&&teamBots(G,'A')[G.ctrlA]===b;
            const ctrlB=b.side==='B'&&teamBots(G,'B')[G.ctrlB]===b&&(G.humans===2||G.online==='host'); sel=ctrlA||ctrlB; }
     const hop=(cele&&G.cele)?Math.abs(Math.sin((G.cele.t+b.idx*0.4)*8))*2.2:0;     // saut festif
-    r.group.position.set(wx(x),hop,wz(y));
+    // trottinement : léger rebond proportionnel à la vitesse
+    const spd=Math.hypot(b.vx||0,b.vy||0);
+    const bob=Math.sin(t*13+b.idx*1.7)*Math.min(1,spd/4.5)*0.30;
+    const kick=replaying&&frame&&frame.bots[i]?(frame.bots[i].ka||0):(b.kickAnim||0);
+    r.group.position.set(wx(x),hop+Math.max(0,bob),wz(y));
     // anneau/disque d'équipe (le sprite reste face caméra) — c'est lui qui porte la couleur
     r.ringMat.color.setHex(sel?0xF5A623:r.kit);
     r.gring.scale.setScalar(sel?1.16+Math.sin(t*5)*0.06:1);
-    if(r.spMat){ r.spMat.rotation = cele&&G.cele?Math.sin((G.cele.t+b.idx)*9)*0.18:0;   // petit balancement festif
+    if(r.spMat){
+      // inclinaison dans les virages + fente avant sur frappe/passe/tacle
+      const lean=clamp((b.vx||0)*0.045,-0.20,0.20);
+      const kpulse=Math.sin(Math.min(1,kick)*Math.PI);
+      const lunge=(Math.cos(facing)>=0?-1:1)*kpulse*0.30;
+      r.spMat.rotation=(cele&&G.cele?Math.sin((G.cele.t+b.idx)*9)*0.18:0) - lean + lunge;
       // teinte LÉGÈRE : le robot garde son vrai aspect, juste une nuance d'équipe
       const kitHex='#'+r.kit.toString(16).padStart(6,'0');
-      r.spMat.color.set(sel?lightenHex(kitHex,0.82):lightenHex(kitHex,0.7)); }
+      r.spMat.color.set(sel?lightenHex(kitHex,0.82):lightenHex(kitHex,0.7));
+      // étirement-écrasement du geste (punch)
+      if(r.sprite) r.sprite.scale.set(r.spW*(1+0.10*kpulse), r.spH*(1-0.07*kpulse), 1);
+    }
   });
   // ballon (un peu plus petit)
   if(R3.ball){ const bx=replaying&&frame?frame.ball.x:G.ball.x, by=replaying&&frame?frame.ball.y:G.ball.y,
       bz=replaying&&frame?frame.ball.z:(G.ball.z||0);
     R3.ball.position.set(wx(bx), G.ball.r*SC*1.1+bz*SC, wz(by));
     R3.ball.rotation.x+=(G.ball.vy||0)*0.012; R3.ball.rotation.z-=(G.ball.vx||0)*0.012; }
+  // traînée du ballon (s'allume sur frappe puissante, s'éteint en fondu)
+  if(R3.btrail){
+    const bspd=Math.hypot(G.ball.vx||0,G.ball.vy||0);
+    if(!replaying && bspd>8.5 && !G.paused){ const tr=R3.btrail[R3.btrailI++%R3.btrail.length]; tr.life=1; tr.sp.position.copy(R3.ball.position); }
+    R3.btrail.forEach(tr=>{ tr.life*=0.86; tr.sp.material.opacity=tr.life*0.5; const s=0.7+tr.life*1.5; tr.sp.scale.set(s,s,1); });
+  }
   // drapeaux qui ondulent + panneaux LED qui défilent
   if(R3.flags) R3.flags.forEach(f=>{ f.plane.rotation.y=Math.sin(t*2+f.phase)*0.35; });
   if(R3.adMats) R3.adMats.forEach(m=>{ if(m.map) m.map.offset.x=(t*0.045)%1; });
