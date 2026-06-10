@@ -2568,7 +2568,7 @@ function buildPitch3D(scene){
   buildGoal3D(scene, -pw/2, 1);
   buildGoal3D(scene,  pw/2,-1);
   buildAdBoards(scene,pw,ph);
-  buildFloodlights(scene,pw,ph);
+  // (pas de mâts : éclairage intégré à l'anneau de toit, comme au Parc)
 }
 function buildGoal3D(scene,xEdge,dir){
   const gw=GOAL_H*SC, gh=7, depth=4;
@@ -2595,41 +2595,78 @@ function makeFlag(x,y,z,rotY){
   plane.position.set(1.15,1.0,0); grp.add(plane);
   return {grp,plane,phase:Math.random()*6};
 }
+/* ---- bowl elliptique continu inspiré du Parc des Princes :
+   virages pleins, parapet + façade béton, côtes inclinées (style Taillibert),
+   anneau de toit blanc à éclairage intégré, sièges bleu/rouge parisiens ---- */
 function buildStands3D(scene){
   const pw=PITCH.w*SC, ph=PITCH.h*SC;
-  const stepMat=new THREE.MeshStandardMaterial({color:0x161B2E,roughness:1});
-  const tiers=6, stepH=2.0, stepD=2.8, gap=8;
-  const specGeo=new THREE.BoxGeometry(0.8,1.5,0.7);
-  const specMat=new THREE.MeshStandardMaterial({roughness:0.85});
+  const a0=pw/2+12, b0=ph/2+10;              // demi-axes du 1er rang
+  const ROWS=11, stepUp=1.32, stepOut=0.032;
+  const wallH=ROWS*stepUp+2.5;
+  const concrete=new THREE.MeshStandardMaterial({color:0xb6bdc9,roughness:0.92});
+  const concreteDark=new THREE.MeshStandardMaterial({color:0x8d95a3,roughness:0.95,side:THREE.DoubleSide});
+  // parapet côté pelouse (le "fossé" du Parc)
+  const parapet=new THREE.Mesh(new THREE.CylinderGeometry(1,1,2.1,84,1,true),concreteDark);
+  parapet.scale.set(a0*0.985,1,b0*0.985); parapet.position.y=1.05; scene.add(parapet);
+  // façade extérieure béton (derrière les gradins)
+  const wall=new THREE.Mesh(new THREE.CylinderGeometry(1,1,wallH,84,1,true),concreteDark);
+  wall.scale.set(a0*1.17,1,b0*1.21); wall.position.y=wallH/2-0.4; scene.add(wall);
+  // ---- sièges/supporters : anneaux elliptiques instanciés ----
+  const seatGeo=new THREE.BoxGeometry(0.85,1.25,0.7);
+  const seatMat=new THREE.MeshStandardMaterial({roughness:0.85});
   const tmp=new THREE.Object3D(), col=new THREE.Color();
-  const teamCols=[0xF26B21,0x2F80ED,0xC0143C,0xEAF0FA,0x2ED8A0,0xF5A623];
-  const specPos=[],specCol=[],flags=[];
-  const sides=[
-    [0, ph/2+gap, 1,0, 0,1, pw+20, 0],
-    [0,-(ph/2+gap),1,0, 0,-1, pw+20, 0],
-    [ pw/2+gap,0, 0,1, 1,0, ph+20, Math.PI/2],
-    [-(pw/2+gap),0,0,1, -1,0, ph+20, Math.PI/2],
-  ];
-  sides.forEach(([cx0,cz0,dx,dz,ox,oz,len,rotY])=>{
-    for(let i=0;i<tiers;i++){
-      const y=i*stepH*0.95, outD=i*stepD;
-      const cx=cx0+ox*outD, cz=cz0+oz*outD;
-      const step=new THREE.Mesh(new THREE.BoxGeometry(len,stepH,stepD),stepMat);
-      step.position.set(cx,y+stepH/2,cz); step.rotation.y=rotY; step.receiveShadow=true; scene.add(step);
-      const n=Math.floor(len/1.7);
-      for(let k=0;k<n;k++){ const t=(k/(n-1)-0.5)*len*0.95;
-        specPos.push([cx+dx*t, y+stepH+0.8, cz+dz*t]); specCol.push(teamCols[(Math.random()*teamCols.length)|0]); }
+  const pos=[],colr=[];
+  for(let r=0;r<ROWS;r++){
+    const s=1+r*stepOut, A=a0*s, B=b0*s, y=1.5+r*stepUp;
+    const per=Math.PI*(3*(A+B)-Math.sqrt((3*A+B)*(A+3*B)));
+    const n=Math.max(60,Math.floor(per/1.72));
+    const upper=r>=Math.ceil(ROWS/2);
+    for(let k=0;k<n;k++){
+      const tt=k/n*Math.PI*2;
+      pos.push([Math.cos(tt)*A,y,Math.sin(tt)*B]);
+      // étage bas dominante bleue, étage haut dominante rouge (+ pointes de blanc)
+      const rnd=Math.random();
+      colr.push(rnd<0.08?0xE8F0FA:(upper?(rnd<0.78?0x9E1030:0x123E8F):(rnd<0.78?0x123E8F:0x9E1030)));
     }
-    for(let f=0;f<5;f++){ const t=(Math.random()-0.5)*len*0.8, i=1+(Math.random()*tiers|0);
-      const cx=cx0+ox*(i*stepD)+dx*t, cz=cz0+oz*(i*stepD)+dz*t, y=i*stepH*0.95+stepH+1.4;
-      flags.push(makeFlag(cx,y,cz, rotY)); }
-  });
-  const inst=new THREE.InstancedMesh(specGeo, specMat, specPos.length);
-  specPos.forEach((p,idx)=>{ tmp.position.set(p[0],p[1],p[2]); tmp.rotation.set(0,Math.random()*0.5-0.25,0); tmp.updateMatrix();
-    inst.setMatrixAt(idx,tmp.matrix); inst.setColorAt(idx,col.setHex(specCol[idx])); });
+  }
+  const inst=new THREE.InstancedMesh(seatGeo,seatMat,pos.length);
+  pos.forEach((p,i)=>{ tmp.position.set(p[0],p[1],p[2]); tmp.lookAt(0,p[1],0); tmp.updateMatrix();
+    inst.setMatrixAt(i,tmp.matrix); inst.setColorAt(i,col.setHex(colr[i])); });
   inst.instanceMatrix.needsUpdate=true; if(inst.instanceColor)inst.instanceColor.needsUpdate=true;
-  scene.add(inst);
-  flags.forEach(f=>scene.add(f.grp)); R3.flags=flags; R3.spectators=inst;
+  scene.add(inst); R3.spectators=inst;
+  // ---- découpe "broadcast" : pas de toit/côtes sur le segment côté caméra ----
+  const GAP=0.66; // demi-angle du segment proche masqué
+  // côtes de béton inclinées (signature du Parc) — sauf côté caméra
+  const ribH=wallH+8.5, NR=48;
+  const ribGeo=new THREE.BoxGeometry(1.6,ribH,3.0);
+  for(let k=0;k<NR;k++){
+    const tt=k/NR*Math.PI*2;
+    if(Math.sin(tt)>Math.cos(GAP)) continue;           // segment proche : on saute
+    const rib=new THREE.Mesh(ribGeo,concrete);
+    rib.position.set(Math.cos(tt)*a0*1.30, ribH/2-2.6, Math.sin(tt)*b0*1.36);
+    rib.lookAt(0,rib.position.y,0);
+    rib.rotateX(-0.17);                      // penchées vers l'extérieur
+    scene.add(rib);
+  }
+  // anneau de toit blanc en arc (ouvert côté caméra) + rampe lumineuse intégrée
+  // (repère local de l'anneau : -Y devient +Z monde après rotation, donc le côté
+  //  caméra correspond à θ=3π/2 — l'arc démarre après et finit avant)
+  const thetaStart=Math.PI*1.5+GAP, thetaLen=Math.PI*2-GAP*2;
+  const roof=new THREE.Mesh(new THREE.RingGeometry(1,1.34,96,1,thetaStart,thetaLen),
+    new THREE.MeshStandardMaterial({color:0xe9edf4,roughness:0.7,side:THREE.DoubleSide}));
+  roof.rotation.x=-Math.PI/2; roof.scale.set(a0*1.10,b0*1.14,1);
+  roof.position.y=wallH+2.0; scene.add(roof);
+  const lightRing=new THREE.Mesh(new THREE.RingGeometry(1,1.05,96,1,thetaStart,thetaLen),
+    new THREE.MeshBasicMaterial({color:0xfff3d8,side:THREE.DoubleSide}));
+  lightRing.rotation.x=-Math.PI/2; lightRing.scale.set(a0*1.10,b0*1.14,1);
+  lightRing.position.y=wallH+1.55; scene.add(lightRing);
+  // ---- drapeaux Surgitec sur la crête (hors segment proche) ----
+  const flags=[];
+  for(let k=0;k<12;k++){ const tt=k/12*Math.PI*2+0.17;
+    if(Math.sin(tt)>Math.cos(GAP)) continue;
+    const x=Math.cos(tt)*a0*1.06, z=Math.sin(tt)*b0*1.10;
+    flags.push(makeFlag(x,wallH+1.0,z,-tt)); }
+  flags.forEach(f=>scene.add(f.grp)); R3.flags=flags;
 }
 /* confettis 3D festifs */
 function initConfetti(scene){
@@ -2854,7 +2891,7 @@ function render3D(){
   R3.camX += (wx(focusX)*0.62 - R3.camX)*0.05;
   if(R3.cam.fov!==44){ R3.cam.fov=44; R3.cam.updateProjectionMatrix(); }
   const pwz=PITCH.w*SC;
-  const dist=(pwz*0.68)*R3.zoom, hgt=(pwz*0.40)*R3.zoom;
+  const dist=(pwz*0.76)*R3.zoom, hgt=(pwz*0.47)*R3.zoom;
   R3.cam.position.set(R3.camX, hgt, dist);
   R3.cam.lookAt(R3.camX*0.55, 4, -4);
   R3.sun.position.set(R3.camX+40,90,30); R3.sun.target.position.set(R3.camX,0,0);
