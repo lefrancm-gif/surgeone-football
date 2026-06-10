@@ -2532,24 +2532,34 @@ function makeGlowTexture(){
   g.fillStyle=gr; g.fillRect(0,0,128,128);
   const t=new THREE.CanvasTexture(c); t.encoding=THREE.sRGBEncoding; return t;
 }
+/* 4 mâts de projecteurs aux angles du bowl elliptique (rampes de lampes + halo + vraie lumière) */
 function buildFloodlights(scene,pw,ph){
-  const poleMat=mat(0x1A2138,{roughness:0.65,metalness:0.35});
-  const headMat=new THREE.MeshStandardMaterial({color:0xEAF0FA,emissive:0xF4F8FF,emissiveIntensity:1.8});
-  const gridMat=new THREE.MeshStandardMaterial({color:0x232C49,roughness:0.8});
+  const a0=pw/2+12, b0=ph/2+10;
+  const poleMat=mat(0x1A2138,{roughness:0.6,metalness:0.45});
+  const frameMat=new THREE.MeshStandardMaterial({color:0x232C49,roughness:0.8});
+  const lampMat=new THREE.MeshStandardMaterial({color:0xFFFDF5,emissive:0xFFF6E0,emissiveIntensity:2.2});
   const glowTex=makeGlowTexture();
-  [[-1,-1],[1,-1],[-1,1],[1,1]].forEach(([sx,sz])=>{
-    const x=sx*(pw/2+20), z=sz*(ph/2+20);
+  const H=32;
+  R3.floodGlow=[];
+  [Math.PI*0.25,Math.PI*0.75,Math.PI*1.25,Math.PI*1.75].forEach(ang=>{
+    const x=Math.cos(ang)*a0*1.42, z=Math.sin(ang)*b0*1.48;
     const grp=new THREE.Group();
-    const pole=new THREE.Mesh(new THREE.CylinderGeometry(0.45,0.75,30,10),poleMat); pole.position.y=15; pole.castShadow=true; grp.add(pole);
-    const frame=new THREE.Mesh(new THREE.BoxGeometry(7,4,0.7),gridMat); frame.position.y=31; grp.add(frame);
-    const panel=new THREE.Mesh(new THREE.BoxGeometry(6.4,3.4,0.3),headMat); panel.position.set(0,31,0.35); grp.add(panel);
-    // halo doux autour de la rampe
-    const glow=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,transparent:true,depthWrite:false,opacity:0.8}));
-    glow.scale.set(16,12,1); glow.position.set(0,31.4,0.9); grp.add(glow);
+    const pole=new THREE.Mesh(new THREE.CylinderGeometry(0.5,0.95,H,12),poleMat);
+    pole.position.y=H/2; pole.castShadow=true; grp.add(pole);
+    // tête inclinée : cadre + grille de lampes
+    const head=new THREE.Group(); head.position.y=H+2.4;
+    const frame=new THREE.Mesh(new THREE.BoxGeometry(9.5,5.2,0.9),frameMat); head.add(frame);
+    for(let i=0;i<4;i++)for(let j=0;j<2;j++){
+      const lamp=new THREE.Mesh(new THREE.BoxGeometry(1.8,1.8,0.5),lampMat);
+      lamp.position.set((i-1.5)*2.15,(j-0.5)*2.2,0.55); head.add(lamp);
+    }
+    // halo additif devant la rampe
+    const glow=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,transparent:true,depthWrite:false,opacity:0.85,blending:THREE.AdditiveBlending}));
+    glow.scale.set(26,18,1); glow.position.set(0,0.5,1.4); head.add(glow); R3.floodGlow.push(glow.material);
+    head.rotation.x=0.40;                       // braqué vers la pelouse
+    grp.add(head);
     grp.position.set(x,0,z);
-    grp.rotation.y=Math.atan2(-x,-z);          // tourné vers le terrain
-    frame.rotation.x=panel.rotation.x=0.42;    // incliné vers le bas
-    panel.position.z+=0.12;
+    grp.rotation.y=Math.atan2(-x,-z);            // face au terrain
     scene.add(grp);
   });
 }
@@ -2568,7 +2578,7 @@ function buildPitch3D(scene){
   buildGoal3D(scene, -pw/2, 1);
   buildGoal3D(scene,  pw/2,-1);
   buildAdBoards(scene,pw,ph);
-  // (pas de mâts : éclairage intégré à l'anneau de toit, comme au Parc)
+  buildFloodlights(scene,pw,ph);
 }
 function buildGoal3D(scene,xEdge,dir){
   const gw=GOAL_H*SC, gh=7, depth=4;
@@ -2616,6 +2626,13 @@ function buildStands3D(scene){
   const seatMat=new THREE.MeshStandardMaterial({roughness:0.85});
   const tmp=new THREE.Object3D(), col=new THREE.Color();
   const pos=[],colr=[];
+  // ---- section "tifo" : fond navy uni sur la tribune du fond (le texte net est un bandeau séparé) ----
+  const tRowLo=1, tRowHi=9, tHalf=0.86, tCen=Math.PI*1.5, BG=0x0E1530;
+  function tifo(tt,r){
+    if(r<tRowLo||r>tRowHi) return null;
+    let d=tt-tCen; while(d>Math.PI)d-=2*Math.PI; while(d<-Math.PI)d+=2*Math.PI;
+    return (Math.abs(d)<tHalf) ? BG : null;
+  }
   for(let r=0;r<ROWS;r++){
     const s=1+r*stepOut, A=a0*s, B=b0*s, y=1.5+r*stepUp;
     const per=Math.PI*(3*(A+B)-Math.sqrt((3*A+B)*(A+3*B)));
@@ -2624,9 +2641,10 @@ function buildStands3D(scene){
     for(let k=0;k<n;k++){
       const tt=k/n*Math.PI*2;
       pos.push([Math.cos(tt)*A,y,Math.sin(tt)*B]);
-      // étage bas dominante bleue, étage haut dominante rouge (+ pointes de blanc)
+      const tc=tifo(tt,r);
+      // étage bas dominante bleue, étage haut dominante rouge (+ pointes de blanc) ; tifo prioritaire
       const rnd=Math.random();
-      colr.push(rnd<0.08?0xE8F0FA:(upper?(rnd<0.78?0x9E1030:0x123E8F):(rnd<0.78?0x123E8F:0x9E1030)));
+      colr.push(tc!==null?tc:(rnd<0.08?0xE8F0FA:(upper?(rnd<0.78?0x9E1030:0x123E8F):(rnd<0.78?0x123E8F:0x9E1030))));
     }
   }
   const inst=new THREE.InstancedMesh(seatGeo,seatMat,pos.length);
@@ -2667,6 +2685,26 @@ function buildStands3D(scene){
     const x=Math.cos(tt)*a0*1.06, z=Math.sin(tt)*b0*1.10;
     flags.push(makeFlag(x,wallH+1.0,z,-tt)); }
   flags.forEach(f=>scene.add(f.grp)); R3.flags=flags;
+  // ---- bandeau "SURGEONE" net (tifo) sur la tribune du fond, charte Surgitec ----
+  (function(){
+    const c=document.createElement('canvas'); c.width=1024; c.height=288; const g=c.getContext('2d');
+    g.fillStyle='#0E1530'; g.fillRect(0,0,1024,288);
+    g.strokeStyle='rgba(46,216,160,0.95)'; g.lineWidth=7; g.strokeRect(12,12,1000,264);
+    g.textAlign='left'; g.textBaseline='middle';
+    g.font='900 150px Orbitron,"Arial Black",sans-serif';
+    const tA='SURGE', tB='ONE', wA=g.measureText(tA).width, wB=g.measureText(tB).width;
+    const x0=512-(wA+wB)/2;
+    g.fillStyle='#F2F6FC'; g.fillText(tA,x0,128);
+    g.fillStyle='#F5A623'; g.fillText(tB,x0+wA,128);
+    g.textAlign='center'; g.fillStyle='#2ED8A0'; g.font='700 44px Rajdhani,sans-serif';
+    g.fillText('★   S U R G I T E C   R O B O T I C S   ★',512,236);
+    const tex=new THREE.CanvasTexture(c); tex.encoding=THREE.sRGBEncoding;
+    const bw=pw*0.64, bh=bw*288/1024;
+    const ban=new THREE.Mesh(new THREE.PlaneGeometry(bw,bh),
+      new THREE.MeshBasicMaterial({map:tex,transparent:true,toneMapped:false}));
+    ban.position.set(0, 8.5, -(b0*1.015)); ban.rotation.x=-0.14;   // épouse l'inclinaison du virage
+    scene.add(ban); R3.tifoBanner=ban;
+  })();
 }
 /* confettis 3D festifs */
 function initConfetti(scene){
