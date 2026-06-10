@@ -2660,8 +2660,9 @@ function updateConfetti(dt){
 }
 
 /* ---- robot 3D façon SurgeOne (cart + bras cobot) ---- */
-let _robotTex=null;
-function getRobotTexture(){ if(!_robotTex){ _robotTex=new THREE.TextureLoader().load('assets/surgeone_player.png'); _robotTex.anisotropy=8; _robotTex.encoding=THREE.sRGBEncoding; } return _robotTex; }
+let _robotTex=null,_armTex=null;
+function getRobotTexture(){ if(!_robotTex){ _robotTex=new THREE.TextureLoader().load('assets/surgeone_body.png'); _robotTex.anisotropy=8; _robotTex.encoding=THREE.sRGBEncoding; } return _robotTex; }
+function getArmTexture(){ if(!_armTex){ _armTex=new THREE.TextureLoader().load('assets/surgeone_arm.png'); _armTex.anisotropy=8; _armTex.encoding=THREE.sRGBEncoding; } return _armTex; }
 function buildRobot3D(bot){
   const g=new THREE.Group();
   const teamCol=new THREE.Color(bot.kit||bot.team.color);
@@ -2674,12 +2675,23 @@ function buildRobot3D(bot){
   // bandeau couleur d'équipe sous le robot (petit disque) pour mieux distinguer
   const baseMat=new THREE.MeshBasicMaterial({color:teamCol.getHex(),transparent:true,opacity:0.5});
   const baseDisc=new THREE.Mesh(new THREE.CircleGeometry(1.7,24),baseMat); baseDisc.rotation.x=-Math.PI/2; baseDisc.position.y=0.06; g.add(baseDisc);
-  // === IMAGE RÉELLE DU ROBOT SURGEONE (sprite billboard) ===
-  const spMat=new THREE.SpriteMaterial({map:getRobotTexture(),transparent:true,depthWrite:false,alphaTest:0.4,color:lightenHex(bot.kit||bot.team.color,0.7)});
-  const sp=new THREE.Sprite(spMat); const ar=461/854, hgt=11.2;
-  sp.scale.set(hgt*ar, hgt, 1); sp.center.set(0.5,0.0); sp.position.y=0.15; g.add(sp);
-  return { group:g, sprite:sp, spMat, gring, ringMat, teamHex:teamCol.getHex(), kit:teamCol.getHex(),
-           spW:hgt*ar, spH:hgt, sprite3d:true };
+  // === IMAGE RÉELLE DU ROBOT SURGEONE — 2 couches : chariot + bras animé ===
+  const tint=lightenHex(bot.kit||bot.team.color,0.7);
+  const hgt=8.8, ar=334/544, spW=hgt*ar, spH=hgt;          // image rognée : roues au ras du sol
+  // chariot (ancré au sol)
+  const spMat=new THREE.SpriteMaterial({map:getRobotTexture(),transparent:true,depthWrite:false,alphaTest:0.4,color:tint});
+  const sp=new THREE.Sprite(spMat);
+  sp.scale.set(spW,spH,1); sp.center.set(0.5,0.0); sp.position.y=0.02; g.add(sp);
+  // bras cobot (pivot à l'épaule : centre du sprite = point de montage)
+  const armMat=new THREE.SpriteMaterial({map:getArmTexture(),transparent:true,depthWrite:false,alphaTest:0.4,color:tint});
+  const armSp=new THREE.Sprite(armMat);
+  const armW=spW*273/334, armH=spH*194/544;
+  armSp.scale.set(armW,armH,1);
+  armSp.center.set(0.795,0.015);                            // pivot = base du bras
+  armSp.position.set((0.734-0.5)*spW, 0.649*spH+0.02, 0);   // posé sur l'épaule du chariot
+  armSp.renderOrder=1; g.add(armSp);
+  return { group:g, sprite:sp, spMat, arm:armSp, armMat, gring, ringMat, teamHex:teamCol.getHex(), kit:teamCol.getHex(),
+           spW, spH, sprite3d:true };
 }
 function build3DForMatch(){
   if(!init3D()) return;
@@ -2785,25 +2797,36 @@ function render3D(){
     else { const ctrlA=b.side==='A'&&teamBots(G,'A')[G.ctrlA]===b;
            const ctrlB=b.side==='B'&&teamBots(G,'B')[G.ctrlB]===b&&(G.humans===2||G.online==='host'); sel=ctrlA||ctrlB; }
     const hop=(cele&&G.cele)?Math.abs(Math.sin((G.cele.t+b.idx*0.4)*8))*2.2:0;     // saut festif
-    // trottinement : léger rebond proportionnel à la vitesse
-    const spd=Math.hypot(b.vx||0,b.vy||0);
-    const bob=Math.sin(t*13+b.idx*1.7)*Math.min(1,spd/4.5)*0.30;
+    // roulement au sol : micro-vibration de suspension (plus de "vol")
+    const spd=Math.hypot(b.vx||0,b.vy||0), spdF=Math.min(1,spd/3.5);
+    const vib=Math.sin(t*22+b.idx*2.1)*0.05*spdF;
     const kick=replaying&&frame&&frame.bots[i]?(frame.bots[i].ka||0):(b.kickAnim||0);
-    r.group.position.set(wx(x),hop+Math.max(0,bob),wz(y));
+    r.group.position.set(wx(x),hop+vib,wz(y));
     // anneau/disque d'équipe (le sprite reste face caméra) — c'est lui qui porte la couleur
     r.ringMat.color.setHex(sel?0xF5A623:r.kit);
     r.gring.scale.setScalar(sel?1.16+Math.sin(t*5)*0.06:1);
     if(r.spMat){
-      // inclinaison dans les virages + fente avant sur frappe/passe/tacle
+      // inclinaison virages + tangage de roulement + fente de frappe
       const lean=clamp((b.vx||0)*0.045,-0.20,0.20);
+      const rock=Math.sin(t*15+b.idx)*0.04*spdF;
       const kpulse=Math.sin(Math.min(1,kick)*Math.PI);
-      const lunge=(Math.cos(facing)>=0?-1:1)*kpulse*0.30;
-      r.spMat.rotation=(cele&&G.cele?Math.sin((G.cele.t+b.idx)*9)*0.18:0) - lean + lunge;
+      const lungeSign=(Math.cos(facing)>=0?-1:1);
+      const bodyRot=(cele&&G.cele?Math.sin((G.cele.t+b.idx)*9)*0.18:0) - lean + lungeSign*kpulse*0.30 + rock;
+      r.spMat.rotation=bodyRot;
       // teinte LÉGÈRE : le robot garde son vrai aspect, juste une nuance d'équipe
       const kitHex='#'+r.kit.toString(16).padStart(6,'0');
-      r.spMat.color.set(sel?lightenHex(kitHex,0.82):lightenHex(kitHex,0.7));
+      const tint=sel?lightenHex(kitHex,0.82):lightenHex(kitHex,0.7);
+      r.spMat.color.set(tint); if(r.armMat)r.armMat.color.set(tint);
       // étirement-écrasement du geste (punch)
       if(r.sprite) r.sprite.scale.set(r.spW*(1+0.10*kpulse), r.spH*(1-0.07*kpulse), 1);
+      // BRAS ANIMÉ : balancement doux à l'arrêt, ample en course, grand geste à la frappe
+      if(r.armMat){
+        const idle=Math.sin(t*2.1+b.idx*1.3)*0.05;
+        const run=Math.sin(t*9+b.idx*0.7)*0.20*spdF;
+        const strike=lungeSign*kpulse*0.85;
+        const wave=(cele&&G.cele)?Math.sin((G.cele.t+b.idx)*11)*0.5:0;   // bras en l'air pour fêter
+        r.armMat.rotation=bodyRot*0.9 + idle + run + strike + wave;
+      }
     }
   });
   // ballon (un peu plus petit)
