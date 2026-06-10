@@ -2433,14 +2433,14 @@ function makeBallTexture(){
 function makePitchTexture(){
   const TW=2048, TH=Math.round(TW*PITCH.h/PITCH.w);
   const c=document.createElement('canvas'); c.width=TW; c.height=TH; const g=c.getContext('2d');
-  // base
-  g.fillStyle='#157a4f'; g.fillRect(0,0,TW,TH);
+  // base (vert pelouse profond)
+  g.fillStyle='#0e6e44'; g.fillRect(0,0,TW,TH);
   // bandes de tonte verticales (gradient doux clair/foncé, effet brossé)
   const stripes=16, sw=TW/stripes;
   for(let i=0;i<stripes;i++){
     const gr=g.createLinearGradient(i*sw,0,(i+1)*sw,0);
-    if(i%2===0){ gr.addColorStop(0,'#16835a'); gr.addColorStop(0.5,'#1a8a5e'); gr.addColorStop(1,'#16835a'); }
-    else { gr.addColorStop(0,'#0f6a45'); gr.addColorStop(0.5,'#0d6240'); gr.addColorStop(1,'#0f6a45'); }
+    if(i%2===0){ gr.addColorStop(0,'#107a4c'); gr.addColorStop(0.5,'#138352'); gr.addColorStop(1,'#107a4c'); }
+    else { gr.addColorStop(0,'#0a5e3a'); gr.addColorStop(0.5,'#085536'); gr.addColorStop(1,'#0a5e3a'); }
     g.fillStyle=gr; g.fillRect(i*sw,0,sw+1,TH);
   }
   // mottling grande échelle (nuages de tonte irrégulière)
@@ -2467,6 +2467,10 @@ function makePitchTexture(){
   g.strokeStyle='rgba(190,235,190,0.05)'; g.lineWidth=1;
   for(let i=0;i<5200;i++){ const x=Math.random()*TW,y=Math.random()*TH;
     g.beginPath(); g.moveTo(x,y); g.lineTo(x+(Math.random()-0.5)*1.6,y-1.5-Math.random()*2.4); g.stroke(); }
+  // léger vignettage (assombrit les bords → profondeur)
+  const vg=g.createRadialGradient(TW/2,TH/2,TH*0.35,TW/2,TH/2,TW*0.72);
+  vg.addColorStop(0,'rgba(0,0,0,0)'); vg.addColorStop(1,'rgba(0,20,12,0.30)');
+  g.fillStyle=vg; g.fillRect(0,0,TW,TH);
   // ---- lignes blanches nettes (par-dessus le grain) ----
   g.strokeStyle='rgba(255,255,255,0.95)'; g.lineWidth=6; g.lineJoin='round'; g.lineCap='round';
   const inset=8;
@@ -2506,8 +2510,9 @@ function makeAdTexture(){
 }
 function buildAdBoards(scene,pw,ph){
   const tex=makeAdTexture();
+  R3.adMats=[];
   const mk=(len)=>{ const t2=tex.clone(); t2.needsUpdate=true; t2.wrapS=THREE.RepeatWrapping; t2.repeat.x=Math.max(1,Math.round(len/26)); t2.encoding=THREE.sRGBEncoding;
-    return new THREE.MeshBasicMaterial({map:t2}); };
+    const m=new THREE.MeshBasicMaterial({map:t2}); R3.adMats.push(m); return m; };
   const side=new THREE.MeshStandardMaterial({color:0x0B0F1C,roughness:0.9});
   const board=(len,x,z,rotY)=>{ const m=new THREE.Mesh(new THREE.BoxGeometry(len,1.7,0.35),[side,side,side,side,mk(len),side]);
     m.position.set(x,0.85,z); m.rotation.y=rotY; scene.add(m); };
@@ -2516,17 +2521,28 @@ function buildAdBoards(scene,pw,ph){
   board(ph+6,  pw/2+5.2, 0, -Math.PI/2);
   board(ph+6, -(pw/2+5.2), 0,  Math.PI/2);
 }
-/* projecteurs de stade aux 4 coins */
+/* projecteurs de stade aux 4 coins (avec halo lumineux) */
+function makeGlowTexture(){
+  const c=document.createElement('canvas'); c.width=c.height=128; const g=c.getContext('2d');
+  const gr=g.createRadialGradient(64,64,2,64,64,64);
+  gr.addColorStop(0,'rgba(255,250,235,0.95)'); gr.addColorStop(0.35,'rgba(255,244,210,0.35)'); gr.addColorStop(1,'rgba(255,240,200,0)');
+  g.fillStyle=gr; g.fillRect(0,0,128,128);
+  const t=new THREE.CanvasTexture(c); t.encoding=THREE.sRGBEncoding; return t;
+}
 function buildFloodlights(scene,pw,ph){
   const poleMat=mat(0x1A2138,{roughness:0.65,metalness:0.35});
-  const headMat=new THREE.MeshStandardMaterial({color:0xEAF0FA,emissive:0xF4F8FF,emissiveIntensity:1.5});
+  const headMat=new THREE.MeshStandardMaterial({color:0xEAF0FA,emissive:0xF4F8FF,emissiveIntensity:1.8});
   const gridMat=new THREE.MeshStandardMaterial({color:0x232C49,roughness:0.8});
+  const glowTex=makeGlowTexture();
   [[-1,-1],[1,-1],[-1,1],[1,1]].forEach(([sx,sz])=>{
     const x=sx*(pw/2+20), z=sz*(ph/2+20);
     const grp=new THREE.Group();
     const pole=new THREE.Mesh(new THREE.CylinderGeometry(0.45,0.75,30,10),poleMat); pole.position.y=15; pole.castShadow=true; grp.add(pole);
     const frame=new THREE.Mesh(new THREE.BoxGeometry(7,4,0.7),gridMat); frame.position.y=31; grp.add(frame);
     const panel=new THREE.Mesh(new THREE.BoxGeometry(6.4,3.4,0.3),headMat); panel.position.set(0,31,0.35); grp.add(panel);
+    // halo doux autour de la rampe
+    const glow=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,transparent:true,depthWrite:false,opacity:0.8}));
+    glow.scale.set(16,12,1); glow.position.set(0,31.4,0.9); grp.add(glow);
     grp.position.set(x,0,z);
     grp.rotation.y=Math.atan2(-x,-z);          // tourné vers le terrain
     frame.rotation.x=panel.rotation.x=0.42;    // incliné vers le bas
@@ -2774,8 +2790,9 @@ function render3D(){
       bz=replaying&&frame?frame.ball.z:(G.ball.z||0);
     R3.ball.position.set(wx(bx), G.ball.r*SC*1.1+bz*SC, wz(by));
     R3.ball.rotation.x+=(G.ball.vy||0)*0.012; R3.ball.rotation.z-=(G.ball.vx||0)*0.012; }
-  // drapeaux qui ondulent
+  // drapeaux qui ondulent + panneaux LED qui défilent
   if(R3.flags) R3.flags.forEach(f=>{ f.plane.rotation.y=Math.sin(t*2+f.phase)*0.35; });
+  if(R3.adMats) R3.adMats.forEach(m=>{ if(m.map) m.map.offset.x=(t*0.045)%1; });
   // confettis (célébration)
   updateConfetti(dt);
   // flèche de visée
@@ -2830,8 +2847,9 @@ function renderShootout3D(){
     R3.soShooter.ringMat.color.setHex(0xF5A623); }
   if(R3.soKeeper&&so.keeper){ R3.soKeeper.group.visible=true; R3.soKeeper.group.position.set(wx(so.keeperX),0,wz(so.keeper.y)); R3.soKeeper.group.rotation.y=-so.keeper.facing; }
   if(so.ball){ R3.soBall.visible=true; R3.soBall.position.set(wx(so.ball.x), G.ball.r*SC*1.1+(so.ball.z||0)*SC, wz(so.ball.y)); }
-  // drapeaux
+  // drapeaux + panneaux LED
   const t=performance.now()/1000; if(R3.flags)R3.flags.forEach(f=>f.plane.rotation.y=Math.sin(t*2+f.phase)*0.35);
+  if(R3.adMats) R3.adMats.forEach(m=>{ if(m.map) m.map.offset.x=(t*0.045)%1; });
   updateConfetti(1/60);
   // caméra penalty : derrière le tireur, FOV serré sur la cage
   if(R3.cam.fov!==32){ R3.cam.fov=32; R3.cam.updateProjectionMatrix(); }
