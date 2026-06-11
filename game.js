@@ -551,7 +551,7 @@ function recordResult(aId,bId,ga,gb,soWinner){
    MOTEUR DE MATCH
    ===================================================================== */
 const canvas=document.getElementById('field'), ctx=canvas.getContext('2d');
-const W=canvas.width, H=canvas.height, M=88;             // marges terrain
+const W=canvas.width, H=canvas.height, M=50;             // marges terrain (réduites = terrain plus grand)
 const PITCH={x:M,y:M,w:W-2*M,h:H-2*M};
 const GOAL_H=Math.round(H*0.25), GOAL_TOP=H/2-GOAL_H/2, GOAL_BOT=H/2+GOAL_H/2;
 
@@ -949,7 +949,7 @@ function controlTeam(st,side,ctrlIdx,inp,dt){
   bot.sprintMode=sprinting; bot.slowMode=slow;
   // déplacement
   const len=Math.hypot(inp.mx,inp.my);
-  const accel = bot.model.speed*0.020*(sprinting?1.65:slow?0.85:1.0);
+  const accel = bot.model.speed*0.020*(sprinting?2.5:slow?0.85:1.0);
   if(len>0.1){
     bot.vx+=(inp.mx/len)*accel;
     bot.vy+=(inp.my/len)*accel;
@@ -961,8 +961,8 @@ function controlTeam(st,side,ctrlIdx,inp,dt){
 
   // changer de robot (tacle si proche balle/adversaire porteur, sinon switch)
   if(inp.tacklePressed){
-    const nearBall = dist(bot,st.ball)<82;
-    const oppCarrierNear = st.ball.owner && st.ball.owner.side!==bot.side && dist(bot,st.ball)<98;
+    const nearBall = dist(bot,st.ball)<104;
+    const oppCarrierNear = st.ball.owner && st.ball.owner.side!==bot.side && dist(bot,st.ball)<124;
     if(nearBall || hasOwnership(bot) || oppCarrierNear) tackle(bot);
     else { switchControlled(st,side); audio.ui(); }
   }
@@ -1248,23 +1248,23 @@ function doShoot(b,power,useFacing,spread){
   if(b.buffType==='laser')b.buffType=null;
 }
 function tackle(b){
-  if(b.cooldown>0)return; b.cooldown=0.42; b.kickAnim=0.9;
+  if(b.cooldown>0)return; b.cooldown=0.32; b.kickAnim=0.95;
   const ball=G.ball;
-  // élan de tacle vers l'avant
-  b.vx+=Math.cos(b.facing)*4.4; b.vy+=Math.sin(b.facing)*4.4;
+  // élan de tacle vers l'avant (plus franc → on comble la distance)
+  b.vx+=Math.cos(b.facing)*6.0; b.vy+=Math.sin(b.facing)*6.0;
   spawnDust(b.x+Math.cos(b.facing)*b.r, b.y+Math.sin(b.facing)*b.r, COL.white);
   audio.tackle();
-  // récupérer un ballon libre proche
-  if(!ball.owner && dist(b,ball)<74){ ball.owner=b; ball.kickLock=4; G.shake=4; return; }
-  // tacler un adversaire porteur dans le rayon
+  // récupérer un ballon libre proche (portée élargie)
+  if(!ball.owner && dist(b,ball)<92){ ball.owner=b; ball.kickLock=4; G.shake=4; return; }
+  // tacler un adversaire porteur dans le rayon (élargi)
   G.bots.forEach(o=>{
     if(o.side===b.side) return;
-    if(dist(o,b)<72){
-      if(o.role!=='keeper'){ o.stunned=0.55; const a=Math.atan2(o.y-b.y,o.x-b.x); o.vx+=Math.cos(a)*4.5; o.vy+=Math.sin(a)*4.5; }
-      if(ball.owner===o || dist(b,ball)<78){
-        const win = ball.owner ? clamp(0.58 + (b.model.defense - ball.owner.model.control)*0.04, 0.30, 0.96) : 0.9;
-        if(Math.random()<win){ ball.owner=b; ball.kickLock=5; G.shake=7; }      // récupéré !
-        else { ball.owner=null; ball.vx+=Math.cos(b.facing)*5; ball.vy+=Math.sin(b.facing)*5; ball.kickLock=4; }  // dégagé
+    if(dist(o,b)<90){
+      if(o.role!=='keeper'){ o.stunned=0.7; const a=Math.atan2(o.y-b.y,o.x-b.x); o.vx+=Math.cos(a)*5.5; o.vy+=Math.sin(a)*5.5; }
+      if(ball.owner===o || dist(b,ball)<96){
+        const win = ball.owner ? clamp(0.70 + (b.model.defense - ball.owner.model.control)*0.045, 0.42, 0.97) : 0.92;
+        if(Math.random()<win){ ball.owner=b; ball.kickLock=6; G.shake=8; flash('Récupération !'); }   // récupéré !
+        else { ball.owner=null; ball.vx+=Math.cos(b.facing)*6; ball.vy+=Math.sin(b.facing)*6; ball.kickLock=4; } // dégagé
       }
     }
   });
@@ -1315,13 +1315,13 @@ function integrateBot(b,dt){
   const baseMax = (3.2 + b.model.speed*0.28) * (b.speedMul||1);
   const max = b.buffType==='dash'?7.6*(b.speedMul||1)
             : b.slowMode? baseMax*0.55
-            : b.sprintMode? baseMax*1.18
+            : b.sprintMode? baseMax*1.45
             : baseMax;
   const sp=Math.hypot(b.vx,b.vy);
   if(sp>max){ b.vx=b.vx/sp*max; b.vy=b.vy/sp*max; }
   b.x+=b.vx; b.y+=b.vy;
-  b.x=clamp(b.x,PITCH.x+b.r-30,PITCH.x+PITCH.w-b.r+30);
-  b.y=clamp(b.y,PITCH.y+b.r-10,PITCH.y+PITCH.h-b.r+10);
+  b.x=clamp(b.x,PITCH.x+b.r-12,PITCH.x+PITCH.w-b.r+12);
+  b.y=clamp(b.y,PITCH.y+b.r-6,PITCH.y+PITCH.h-b.r+6);
   // anim bras + décroissance du geste de frappe
   b.armPhase+=dt*(2+sp*0.4);
   if(b.kickAnim>0) b.kickAnim=Math.max(0,b.kickAnim-dt*3.4);
@@ -2532,9 +2532,9 @@ function makeGlowTexture(){
   g.fillStyle=gr; g.fillRect(0,0,128,128);
   const t=new THREE.CanvasTexture(c); t.encoding=THREE.sRGBEncoding; return t;
 }
-/* 4 mâts de projecteurs aux angles du bowl elliptique (rampes de lampes + halo + vraie lumière) */
+/* 4 mâts de projecteurs aux angles du bowl (rampes de lampes + halo) */
 function buildFloodlights(scene,pw,ph){
-  const a0=pw/2+12, b0=ph/2+10;
+  const {A0,B0,n}=bowlFootprint(pw,ph);
   const poleMat=mat(0x1A2138,{roughness:0.6,metalness:0.45});
   const frameMat=new THREE.MeshStandardMaterial({color:0x232C49,roughness:0.8});
   const lampMat=new THREE.MeshStandardMaterial({color:0xFFFDF5,emissive:0xFFF6E0,emissiveIntensity:2.2});
@@ -2542,7 +2542,7 @@ function buildFloodlights(scene,pw,ph){
   const H=32;
   R3.floodGlow=[];
   [Math.PI*0.25,Math.PI*0.75,Math.PI*1.25,Math.PI*1.75].forEach(ang=>{
-    const x=Math.cos(ang)*a0*1.42, z=Math.sin(ang)*b0*1.48;
+    const xz=seXZ(ang,A0*1.5,B0*1.56,n), x=xz[0], z=xz[1];
     const grp=new THREE.Group();
     const pole=new THREE.Mesh(new THREE.CylinderGeometry(0.5,0.95,H,12),poleMat);
     pole.position.y=H/2; pole.castShadow=true; grp.add(pole);
@@ -2569,11 +2569,9 @@ function buildPitch3D(scene){
   const field=new THREE.Mesh(new THREE.PlaneGeometry(pw,ph),
     new THREE.MeshStandardMaterial({map:makePitchTexture(),roughness:0.94,metalness:0}));
   field.rotation.x=-Math.PI/2; field.receiveShadow=true; scene.add(field);
-  // pourtour (gazon sombre + piste)
-  const sur=new THREE.Mesh(new THREE.PlaneGeometry(pw+26,ph+26), new THREE.MeshStandardMaterial({color:0x0d5038,roughness:1}));
-  sur.rotation.x=-Math.PI/2; sur.position.y=-0.05; sur.receiveShadow=true; scene.add(sur);
-  const board=new THREE.Mesh(new THREE.PlaneGeometry(pw+60,ph+60), new THREE.MeshStandardMaterial({color:0x12172A,roughness:1}));
-  board.rotation.x=-Math.PI/2; board.position.y=-0.1; scene.add(board);
+  // liseré sombre juste autour des lignes (le sol du bowl est rempli par buildStands3D)
+  const sur=new THREE.Mesh(new THREE.PlaneGeometry(pw+14,ph+14), new THREE.MeshStandardMaterial({color:0x0d5038,roughness:1}));
+  sur.rotation.x=-Math.PI/2; sur.position.y=-0.04; sur.receiveShadow=true; scene.add(sur);
   // cages + habillage stade
   buildGoal3D(scene, -pw/2, 1);
   buildGoal3D(scene,  pw/2,-1);
@@ -2605,28 +2603,55 @@ function makeFlag(x,y,z,rotY){
   plane.position.set(1.15,1.0,0); grp.add(plane);
   return {grp,plane,phase:Math.random()*6};
 }
-/* ---- bowl elliptique continu inspiré du Parc des Princes :
-   virages pleins, parapet + façade béton, côtes inclinées (style Taillibert),
-   anneau de toit blanc à éclairage intégré, sièges bleu/rouge parisiens ---- */
+/* ---- footprint du stade : rectangle ARRONDI (superellipse n=4), pas une ellipse,
+   pour qu'il contienne entièrement le terrain rectangulaire (sinon les coins du
+   terrain — et les robots — dépassent dans les tribunes) ET reste fidèle au Parc. ---- */
+function bowlFootprint(pw,ph){
+  return { A0:pw/2*1.18, B0:ph/2*1.34, n:4, ROWS:11, stepUp:1.32, stepOut:0.032, wallH:11*1.32+2.5 };
+}
+function seXZ(t,A,B,n){           // point sur la superellipse
+  const c=Math.cos(t), s=Math.sin(t), e=2/n;
+  return [Math.sign(c)*Math.pow(Math.abs(c),e)*A, Math.sign(s)*Math.pow(Math.abs(s),e)*B];
+}
+function seWallMesh(A,B,n,N,y0,h,mat,skip){   // mur vertical fermé le long de la superellipse
+  const p=[];
+  for(let i=0;i<N;i++){ const t1=i/N*Math.PI*2,t2=(i+1)/N*Math.PI*2; if(skip&&(skip(t1)||skip(t2)))continue;
+    const a=seXZ(t1,A,B,n), b=seXZ(t2,A,B,n);
+    p.push(a[0],y0,a[1], b[0],y0,b[1], b[0],y0+h,b[1],  a[0],y0,a[1], b[0],y0+h,b[1], a[0],y0+h,a[1]); }
+  const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(p,3)); g.computeVertexNormals();
+  return new THREE.Mesh(g,mat);
+}
+function seAnnulus(A,B,n,N,si,so,y,mat,skip){ // anneau plat (toit) entre deux superellipses
+  const p=[];
+  for(let i=0;i<N;i++){ const t1=i/N*Math.PI*2,t2=(i+1)/N*Math.PI*2; if(skip&&(skip(t1)||skip(t2)))continue;
+    const i1=seXZ(t1,A*si,B*si,n),i2=seXZ(t2,A*si,B*si,n),o1=seXZ(t1,A*so,B*so,n),o2=seXZ(t2,A*so,B*so,n);
+    p.push(i1[0],y,i1[1], o1[0],y,o1[1], o2[0],y,o2[1],  i1[0],y,i1[1], o2[0],y,o2[1], i2[0],y,i2[1]); }
+  const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(p,3)); g.computeVertexNormals();
+  return new THREE.Mesh(g,mat);
+}
+function seDiscMesh(A,B,n,N,y,mat){           // disque plein (sol du bowl)
+  const p=[];
+  for(let i=0;i<N;i++){ const t1=i/N*Math.PI*2,t2=(i+1)/N*Math.PI*2;
+    const a=seXZ(t1,A,B,n), b=seXZ(t2,A,B,n); p.push(0,y,0, a[0],y,a[1], b[0],y,b[1]); }
+  const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(p,3)); g.computeVertexNormals();
+  const m=new THREE.Mesh(g,mat); m.receiveShadow=true; return m;
+}
 function buildStands3D(scene){
   const pw=PITCH.w*SC, ph=PITCH.h*SC;
-  const a0=pw/2+12, b0=ph/2+10;              // demi-axes du 1er rang
-  const ROWS=11, stepUp=1.32, stepOut=0.032;
-  const wallH=ROWS*stepUp+2.5;
-  const concrete=new THREE.MeshStandardMaterial({color:0xb6bdc9,roughness:0.92});
+  const {A0,B0,n,ROWS,stepUp,stepOut,wallH}=bowlFootprint(pw,ph);
+  const concrete=new THREE.MeshStandardMaterial({color:0xb6bdc9,roughness:0.92,side:THREE.DoubleSide});
   const concreteDark=new THREE.MeshStandardMaterial({color:0x8d95a3,roughness:0.95,side:THREE.DoubleSide});
-  // parapet côté pelouse (le "fossé" du Parc)
-  const parapet=new THREE.Mesh(new THREE.CylinderGeometry(1,1,2.1,84,1,true),concreteDark);
-  parapet.scale.set(a0*0.985,1,b0*0.985); parapet.position.y=1.05; scene.add(parapet);
-  // façade extérieure béton (derrière les gradins)
-  const wall=new THREE.Mesh(new THREE.CylinderGeometry(1,1,wallH,84,1,true),concreteDark);
-  wall.scale.set(a0*1.17,1,b0*1.21); wall.position.y=wallH/2-0.4; scene.add(wall);
-  // ---- sièges/supporters : anneaux elliptiques instanciés ----
+  // sol vert du bowl : comble entre la pelouse et le parapet (plus de coins dans les tribunes)
+  scene.add(seDiscMesh(A0*0.99,B0*0.99,n,100,-0.06,new THREE.MeshStandardMaterial({color:0x0c5236,roughness:1})));
+  // parapet bas côté pelouse + façade extérieure
+  scene.add(seWallMesh(A0*0.99,B0*0.99,n,100,0,2.1,concreteDark));
+  scene.add(seWallMesh(A0*1.34,B0*1.34,n,84,-0.4,wallH,concreteDark));
+  // ---- sièges/supporters instanciés sur la superellipse ----
   const seatGeo=new THREE.BoxGeometry(0.85,1.25,0.7);
   const seatMat=new THREE.MeshStandardMaterial({roughness:0.85});
   const tmp=new THREE.Object3D(), col=new THREE.Color();
   const pos=[],colr=[];
-  // ---- section "tifo" : fond navy uni sur la tribune du fond (le texte net est un bandeau séparé) ----
+  // section "tifo" : fond navy uni sur la tribune du fond (le texte net est un bandeau séparé)
   const tRowLo=1, tRowHi=9, tHalf=0.86, tCen=Math.PI*1.5, BG=0x0E1530;
   function tifo(tt,r){
     if(r<tRowLo||r>tRowHi) return null;
@@ -2634,15 +2659,14 @@ function buildStands3D(scene){
     return (Math.abs(d)<tHalf) ? BG : null;
   }
   for(let r=0;r<ROWS;r++){
-    const s=1+r*stepOut, A=a0*s, B=b0*s, y=1.5+r*stepUp;
+    const s=1+r*stepOut, A=A0*s, B=B0*s, y=1.5+r*stepUp;
     const per=Math.PI*(3*(A+B)-Math.sqrt((3*A+B)*(A+3*B)));
-    const n=Math.max(60,Math.floor(per/1.72));
+    const nn=Math.max(64,Math.floor(per/1.72));
     const upper=r>=Math.ceil(ROWS/2);
-    for(let k=0;k<n;k++){
-      const tt=k/n*Math.PI*2;
-      pos.push([Math.cos(tt)*A,y,Math.sin(tt)*B]);
+    for(let k=0;k<nn;k++){
+      const tt=k/nn*Math.PI*2; const xz=seXZ(tt,A,B,n);
+      pos.push([xz[0],y,xz[1]]);
       const tc=tifo(tt,r);
-      // étage bas dominante bleue, étage haut dominante rouge (+ pointes de blanc) ; tifo prioritaire
       const rnd=Math.random();
       colr.push(tc!==null?tc:(rnd<0.08?0xE8F0FA:(upper?(rnd<0.78?0x9E1030:0x123E8F):(rnd<0.78?0x123E8F:0x9E1030))));
     }
@@ -2652,38 +2676,22 @@ function buildStands3D(scene){
     inst.setMatrixAt(i,tmp.matrix); inst.setColorAt(i,col.setHex(colr[i])); });
   inst.instanceMatrix.needsUpdate=true; if(inst.instanceColor)inst.instanceColor.needsUpdate=true;
   scene.add(inst); R3.spectators=inst;
-  // ---- découpe "broadcast" : pas de toit/côtes sur le segment côté caméra ----
-  const GAP=0.66; // demi-angle du segment proche masqué
-  // côtes de béton inclinées (signature du Parc) — sauf côté caméra
-  const ribH=wallH+8.5, NR=48;
-  const ribGeo=new THREE.BoxGeometry(1.6,ribH,3.0);
-  for(let k=0;k<NR;k++){
-    const tt=k/NR*Math.PI*2;
-    if(Math.sin(tt)>Math.cos(GAP)) continue;           // segment proche : on saute
-    const rib=new THREE.Mesh(ribGeo,concrete);
-    rib.position.set(Math.cos(tt)*a0*1.30, ribH/2-2.6, Math.sin(tt)*b0*1.36);
-    rib.lookAt(0,rib.position.y,0);
-    rib.rotateX(-0.17);                      // penchées vers l'extérieur
-    scene.add(rib);
-  }
-  // anneau de toit blanc en arc (ouvert côté caméra) + rampe lumineuse intégrée
-  // (repère local de l'anneau : -Y devient +Z monde après rotation, donc le côté
-  //  caméra correspond à θ=3π/2 — l'arc démarre après et finit avant)
-  const thetaStart=Math.PI*1.5+GAP, thetaLen=Math.PI*2-GAP*2;
-  const roof=new THREE.Mesh(new THREE.RingGeometry(1,1.34,96,1,thetaStart,thetaLen),
-    new THREE.MeshStandardMaterial({color:0xe9edf4,roughness:0.7,side:THREE.DoubleSide}));
-  roof.rotation.x=-Math.PI/2; roof.scale.set(a0*1.10,b0*1.14,1);
-  roof.position.y=wallH+2.0; scene.add(roof);
-  const lightRing=new THREE.Mesh(new THREE.RingGeometry(1,1.05,96,1,thetaStart,thetaLen),
-    new THREE.MeshBasicMaterial({color:0xfff3d8,side:THREE.DoubleSide}));
-  lightRing.rotation.x=-Math.PI/2; lightRing.scale.set(a0*1.10,b0*1.14,1);
-  lightRing.position.y=wallH+1.55; scene.add(lightRing);
+  // ---- découpe "broadcast" : pas de toit/côtes sur le segment côté caméra (+z) ----
+  const GAP=0.66, skip=t=>Math.sin(t)>Math.cos(GAP);
+  // côtes de béton inclinées (signature Taillibert)
+  const ribH=wallH+8.5, NR=44, ribGeo=new THREE.BoxGeometry(1.6,ribH,3.0);
+  for(let k=0;k<NR;k++){ const tt=k/NR*Math.PI*2; if(skip(tt))continue;
+    const xz=seXZ(tt,A0*1.30,B0*1.30,n);
+    const rib=new THREE.Mesh(ribGeo,concrete); rib.position.set(xz[0],ribH/2-2.6,xz[1]);
+    rib.lookAt(0,rib.position.y,0); rib.rotateX(-0.17); scene.add(rib); }
+  // toit blanc en arc + rampe lumineuse intégrée (ouverts côté caméra)
+  scene.add(seAnnulus(A0,B0,n,100,1.04,1.40,wallH+2.0,new THREE.MeshStandardMaterial({color:0xe9edf4,roughness:0.7,side:THREE.DoubleSide}),skip));
+  scene.add(seAnnulus(A0,B0,n,100,1.04,1.10,wallH+1.55,new THREE.MeshBasicMaterial({color:0xfff3d8,side:THREE.DoubleSide}),skip));
   // ---- drapeaux Surgitec sur la crête (hors segment proche) ----
   const flags=[];
-  for(let k=0;k<12;k++){ const tt=k/12*Math.PI*2+0.17;
-    if(Math.sin(tt)>Math.cos(GAP)) continue;
-    const x=Math.cos(tt)*a0*1.06, z=Math.sin(tt)*b0*1.10;
-    flags.push(makeFlag(x,wallH+1.0,z,-tt)); }
+  for(let k=0;k<12;k++){ const tt=k/12*Math.PI*2+0.17; if(skip(tt))continue;
+    const xz=seXZ(tt,A0*1.05,B0*1.05,n);
+    flags.push(makeFlag(xz[0],wallH+1.0,xz[1],-tt)); }
   flags.forEach(f=>scene.add(f.grp)); R3.flags=flags;
   // ---- bandeau "SURGEONE" net (tifo) sur la tribune du fond, charte Surgitec ----
   (function(){
@@ -2699,10 +2707,11 @@ function buildStands3D(scene){
     g.textAlign='center'; g.fillStyle='#2ED8A0'; g.font='700 44px Rajdhani,sans-serif';
     g.fillText('★   S U R G I T E C   R O B O T I C S   ★',512,236);
     const tex=new THREE.CanvasTexture(c); tex.encoding=THREE.sRGBEncoding;
+    const {B0}=bowlFootprint(pw,ph);
     const bw=pw*0.64, bh=bw*288/1024;
     const ban=new THREE.Mesh(new THREE.PlaneGeometry(bw,bh),
       new THREE.MeshBasicMaterial({map:tex,transparent:true,toneMapped:false}));
-    ban.position.set(0, 8.5, -(b0*1.015)); ban.rotation.x=-0.14;   // épouse l'inclinaison du virage
+    ban.position.set(0, 8.5, -(B0*0.99)); ban.rotation.x=-0.14;   // épouse l'inclinaison du virage
     scene.add(ban); R3.tifoBanner=ban;
   })();
 }
