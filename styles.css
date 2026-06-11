@@ -262,3 +262,51 @@ canvas#field{display:block;margin:0 auto;border-radius:16px;box-shadow:0 30px 80
   .setup-grid{grid-template-columns:1fr}
   .vs-badge{margin:8px auto}
 }
+
+/* ====================== CHAT EN LIGNE ====================== */
+.chat-layer{position:absolute;inset:0;display:none;z-index:7;pointer-events:none}
+/* bulles de messages (toasts en haut-centre, bien visibles) */
+.chat-bubbles{position:absolute;top:138px;left:50%;transform:translateX(-50%);
+  display:flex;flex-direction:column;gap:8px;align-items:center;max-width:60%}
+.chat-bubble{display:flex;align-items:center;gap:9px;
+  background:linear-gradient(180deg,rgba(30,38,66,.97),rgba(18,23,42,.97));
+  border:1px solid rgba(255,255,255,.18);border-left:4px solid var(--amber);border-radius:13px;
+  padding:9px 16px;box-shadow:0 10px 30px rgba(0,0,0,.6);
+  animation:cbIn .25s ease;transition:opacity .5s,transform .5s;font-size:18px}
+.chat-bubble.mine{border-left:none;border-right:4px solid var(--green)}
+.chat-bubble.fade{opacity:0;transform:translateY(-6px)}
+.chat-bubble .cb-who{font-family:'Orbitron',sans-serif;font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--amber-soft)}
+.chat-bubble.mine .cb-who{color:var(--green)}
+.chat-bubble .cb-msg{color:var(--ice);font-weight:600}
+@keyframes cbIn{from{opacity:0;transform:translateY(10px) scale(.95)}to{opacity:1;transform:none}}
+/* dock bas-centre : micro · quick-chat · écrire (compact + discret, net au survol) */
+.chat-dock{position:absolute;left:50%;bottom:90px;transform:translateX(-50%);
+  display:flex;align-items:center;gap:6px;pointer-events:auto;opacity:.66;
+  background:rgba(11,15,28,.6);border:1px solid var(--line);border-radius:14px;padding:5px 7px;
+  backdrop-filter:blur(6px);box-shadow:0 10px 30px rgba(0,0,0,.4);transition:opacity .15s}
+.chat-dock:hover{opacity:1}
+.chat-quick{display:flex;gap:5px;flex-wrap:wrap;justify-content:center;max-width:74vw}
+.qc-btn{display:flex;align-items:center;gap:5px;cursor:pointer;font-family:inherit;
+  background:linear-gradient(180deg,var(--navy-600),var(--navy-700));color:var(--ice);
+  border:1px solid var(--line);border-radius:9px;padding:4px 8px;font-size:12.5px;font-weight:600;
+  transition:transform .1s,border-color .1s,background .1s}
+.qc-btn:hover{transform:translateY(-2px);border-color:rgba(245,166,35,.6)}
+.qc-btn b{font-size:16px;font-weight:400}
+.qc-btn kbd{font-size:9px;background:rgba(255,255,255,.1);border-radius:4px;padding:1px 4px;color:var(--muted)}
+.chat-mic,.chat-write{cursor:pointer;border:1px solid var(--line);border-radius:9px;
+  background:linear-gradient(180deg,var(--navy-600),var(--navy-700));color:var(--ice);
+  font-size:17px;width:38px;height:34px;display:flex;align-items:center;justify-content:center;flex:0 0 auto;
+  transition:transform .1s,border-color .1s,box-shadow .15s}
+.chat-mic:hover,.chat-write:hover{transform:translateY(-2px);border-color:rgba(245,166,35,.6)}
+.chat-mic.on{border-color:var(--green);box-shadow:0 0 0 2px rgba(46,216,160,.4),0 0 18px rgba(46,216,160,.5);
+  animation:micPulse 1.4s ease-in-out infinite}
+@keyframes micPulse{0%,100%{box-shadow:0 0 0 2px rgba(46,216,160,.4),0 0 14px rgba(46,216,160,.4)}
+  50%{box-shadow:0 0 0 2px rgba(46,216,160,.7),0 0 26px rgba(46,216,160,.7)}}
+/* saisie libre */
+.chat-form{position:absolute;left:50%;bottom:150px;transform:translateX(-50%);
+  pointer-events:auto;display:none;width:min(560px,82vw)}
+.chat-form.open{display:block;animation:cbIn .2s ease}
+.chat-form input{width:100%;font-family:'Rajdhani',sans-serif;font-size:18px;font-weight:600;
+  background:rgba(11,15,28,.95);border:2px solid var(--amber);border-radius:13px;color:var(--white);
+  padding:12px 16px;box-shadow:0 12px 34px rgba(0,0,0,.5);outline:none}
+.chat-form input::placeholder{color:var(--muted)}

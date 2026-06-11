@@ -564,6 +564,7 @@ function startMatch(cfg){
   audio.resume(); audio.startCrowd(); audio.startMusic();
   G = newMatchState(cfg);
   setupHUD();
+  setupChatForMatch();           // chat en ligne (affiché seulement en mode online)
   // construire la scène 3D si activée (hors invité en ligne)
   if(RENDER3D && three3DAvailable() && cfg.online!=='guest'){ try{ build3DForMatch(); }catch(e){ console.warn('3D off',e); RENDER3D=false; } }
   // décompte
@@ -706,8 +707,21 @@ function updateHUD(){
    ===================================================================== */
 const keys={};
 window.addEventListener('keydown',e=>{
-  keys[e.key.toLowerCase()]=true;
-  if(['arrowup','arrowdown','arrowleft','arrowright',' ','tab'].includes(e.key.toLowerCase()))e.preventDefault();
+  const k=e.key.toLowerCase();
+  // pendant la saisie du chat : ne pas piloter le jeu
+  if(document.activeElement && document.activeElement.id==='chat-input'){
+    if(e.key==='Enter'){ e.preventDefault(); chatSubmit(); }
+    else if(e.key==='Escape'){ e.preventDefault(); chatCloseInput(); }
+    return;
+  }
+  // raccourcis chat en match en ligne
+  const inOnlineMatch = G&&G.online && document.getElementById('screen-match').classList.contains('active');
+  if(inOnlineMatch){
+    if(e.key==='Enter'){ e.preventDefault(); chatOpenInput(); return; }
+    if(/^[1-8]$/.test(e.key)){ e.preventDefault(); sendQuickChat(+e.key-1); return; }
+  }
+  keys[k]=true;
+  if(['arrowup','arrowdown','arrowleft','arrowright',' ','tab'].includes(k))e.preventDefault();
   if(e.key==='Escape') togglePause();
 });
 window.addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
@@ -800,6 +814,7 @@ let lastT=0;
 function loop(t){
   const real=Math.min(0.05,(t-lastT)/1000); lastT=t;
   if(G){
+    pollPadChat();             // D-pad manette = chambrages rapides (online)
     // INVITÉ en ligne : pas de simulation, on envoie ses commandes et on affiche l'état reçu
     if(G.online==='guest'){ netSendInput(); render(); raf=requestAnimationFrame(loop); return; }
     // hit-stop : court gel d'impact (sim figée, rendu continu)
@@ -2299,6 +2314,106 @@ function onNetData(m){
   else if(m.t==='bye'){ onPeerLeft(); }
   else if(m.t==='ping'){ try{net.conn.send({t:'pong',ts:m.ts});}catch(e){} }
   else if(m.t==='pong'){ net.latency=Math.round(performance.now()-m.ts); }
+  else if(m.t==='chat'){ recvChat(m); }
+}
+
+/* =====================================================================
+   CHAT EN LIGNE : quick-chat (chambrage/fair-play) + écrit + voix
+   ===================================================================== */
+const QUICK_CHAT={
+  fr:[ {e:'⚽',t:'Et un !'},{e:'😜',t:'Trop facile !'},{e:'🔥',t:'Quel but !'},{e:'🐐',t:'GOAT !'},
+       {e:'👏',t:'Joli geste !'},{e:'🤝',t:'Bien joué'},{e:'😤',t:'Reviens !'},{e:'😅',t:'Oups…'} ],
+  en:[ {e:'⚽',t:'And one!'},{e:'😜',t:'Too easy!'},{e:'🔥',t:'What a goal!'},{e:'🐐',t:'GOAT!'},
+       {e:'👏',t:'Nice move!'},{e:'🤝',t:'Well played'},{e:'😤',t:'Come back!'},{e:'😅',t:'Oops…'} ],
+  br:[ {e:'⚽',t:'É gol!'},{e:'😜',t:'Fácil demais!'},{e:'🔥',t:'Que golaço!'},{e:'🐐',t:'Craque!'},
+       {e:'👏',t:'Que jogada!'},{e:'🤝',t:'Bem jogado'},{e:'😤',t:'Volta aí!'},{e:'😅',t:'Ops…'} ],
+};
+function quickChatList(){ return QUICK_CHAT[SO_LANG]||QUICK_CHAT.fr; }
+function chatEsc(s){ return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function showChatBubble(who,emoji,text,mine){
+  const layer=document.getElementById('chat-bubbles'); if(!layer)return;
+  const b=document.createElement('div'); b.className='chat-bubble'+(mine?' mine':'');
+  b.innerHTML=`<span class="cb-who">${chatEsc(who)}</span><span class="cb-msg">${emoji?emoji+' ':''}${chatEsc(text)}</span>`;
+  layer.appendChild(b);
+  while(layer.children.length>5) layer.removeChild(layer.firstChild);
+  setTimeout(()=>{ b.classList.add('fade'); setTimeout(()=>{try{b.remove();}catch(e){}},600); },6500);
+}
+function sendChat(text,emoji){
+  text=(text||'').slice(0,80).trim(); if(!text)return;
+  showChatBubble('Toi',emoji||'',text,true);
+  try{ if(net.conn&&net.connected) net.conn.send({t:'chat',e:emoji||'',x:text}); }catch(e){}
+}
+function sendQuickChat(i){ const q=quickChatList()[i]; if(q) sendChat(q.t,q.e); }
+function recvChat(m){
+  const emoji=m.e||'', text=(m.x||'').slice(0,80);
+  if(!text&&!emoji) return;
+  showChatBubble('Adversaire',emoji,text,false);
+  try{ audio.ui&&audio.ui(); }catch(e){}
+  const p=PHRASES[SO_LANG]||PHRASES.fr;
+  audio.say(text||'message',p.voice,1.05,1.3);     // lecture vocale (synthèse)
+}
+function buildChatDock(){
+  const q=document.getElementById('chat-quick'); if(!q)return; q.innerHTML='';
+  quickChatList().forEach((c,i)=>{
+    const btn=document.createElement('button'); btn.className='qc-btn'; btn.type='button';
+    btn.innerHTML=`<b>${c.e}</b><span>${chatEsc(c.t)}</span><kbd>${i+1}</kbd>`;
+    btn.addEventListener('click',()=>sendQuickChat(i));
+    q.appendChild(btn);
+  });
+}
+function chatOpenInput(){ const f=document.getElementById('chat-form'),i=document.getElementById('chat-input'); if(!f)return; f.classList.add('open'); i.value=''; i.focus(); }
+function chatCloseInput(){ const f=document.getElementById('chat-form'),i=document.getElementById('chat-input'); if(!f)return; f.classList.remove('open'); try{i.blur();}catch(e){} }
+function chatSubmit(){ const i=document.getElementById('chat-input'); if(!i)return; const t=i.value.trim(); if(t)sendChat(t,'💬'); chatCloseInput(); }
+let _chatWired=false;
+function chatInit(){
+  if(_chatWired)return; _chatWired=true;
+  const mic=document.getElementById('chat-mic'), wr=document.getElementById('chat-write'), f=document.getElementById('chat-form');
+  if(mic) mic.addEventListener('click',voiceToggle);
+  if(wr)  wr.addEventListener('click',()=>{ const ff=document.getElementById('chat-form'); ff&&ff.classList.contains('open')?chatCloseInput():chatOpenInput(); });
+  if(f)   f.addEventListener('submit',e=>{ e.preventDefault(); chatSubmit(); });
+}
+function setupChatForMatch(){
+  const layer=document.getElementById('chat-layer'); if(!layer)return;
+  const on=!!(G&&G.online);
+  layer.style.display=on?'block':'none';
+  if(on){ chatInit(); buildChatDock(); const bb=document.getElementById('chat-bubbles'); if(bb)bb.innerHTML=''; voiceSetupListener(); }
+  else { chatCloseInput&&chatCloseInput(); voiceStop(); }
+}
+/* ---- D-pad de la manette = 4 chambrages rapides (haut/bas/gauche/droite) ---- */
+const _padChatPrev=[false,false,false,false];
+function pollPadChat(){
+  if(!(G&&G.online))return;
+  const pads=navigator.getGamepads?navigator.getGamepads():[]; const gp=pads[0]; if(!gp||!gp.buttons)return;
+  const idx=[12,13,14,15];                  // D-pad ↑ ↓ ← →  → phrases 0..3
+  idx.forEach((bi,k)=>{ const pressed=gp.buttons[bi]&&gp.buttons[bi].pressed;
+    if(pressed&&!_padChatPrev[k]) sendQuickChat(k);
+    _padChatPrev[k]=pressed; });
+}
+/* ---- VOIX live au micro (WebRTC via PeerJS .call) ---- */
+const chatVoice={ on:false, stream:null, call:null, listening:false };
+function voiceSetupListener(){
+  if(chatVoice.listening||!net.peer)return; chatVoice.listening=true;
+  try{ net.peer.on('call',call=>{
+    try{ call.answer(chatVoice.stream||undefined); }catch(e){ try{call.answer();}catch(_){} }
+    call.on('stream',rs=>{ const a=document.getElementById('chat-audio'); if(a){ a.srcObject=rs; const pr=a.play&&a.play(); pr&&pr.catch&&pr.catch(()=>{}); } });
+  }); }catch(e){}
+}
+async function voiceToggle(){
+  if(chatVoice.on){ voiceStop(); flash('🔇 Micro coupé'); return; }
+  if(!net.conn||!net.connected){ flash('Vocal : lance une partie en ligne d\'abord'); return; }
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){ flash('Micro non supporté'); return; }
+  try{ chatVoice.stream=await navigator.mediaDevices.getUserMedia({audio:true,video:false}); }
+  catch(e){ flash('Micro refusé'); return; }
+  chatVoice.on=true; const btn=document.getElementById('chat-mic'); if(btn){btn.classList.add('on');btn.textContent='🎙️';}
+  voiceSetupListener();
+  try{ if(net.peer&&net.conn){ const c=net.peer.call(net.conn.peer,chatVoice.stream);
+    if(c){ chatVoice.call=c; c.on('stream',rs=>{ const a=document.getElementById('chat-audio'); if(a){a.srcObject=rs; const pr=a.play&&a.play(); pr&&pr.catch&&pr.catch(()=>{});} }); } } }catch(e){}
+  flash('🎙️ Micro activé');
+}
+function voiceStop(){
+  chatVoice.on=false; const btn=document.getElementById('chat-mic'); if(btn){btn.classList.remove('on');btn.textContent='🎤';}
+  try{ chatVoice.call&&chatVoice.call.close(); }catch(e){} chatVoice.call=null;
+  try{ if(chatVoice.stream) chatVoice.stream.getTracks().forEach(t=>t.stop()); }catch(e){} chatVoice.stream=null;
 }
 function startHostMatch(){
   net.remoteInput=EMPTY_INPUT; net.snapCd=0; net.pingT=0; net._lastPh=null; net._lastSa=0;
@@ -2369,6 +2484,7 @@ function onPeerLeft(){
 }
 function netLeave(){ try{ if(net.conn) net.conn.send({t:'bye'}); }catch(e){} netCleanup(); }
 function netCleanup(){
+  voiceStop(); chatVoice.listening=false;            // coupe le micro + libère le listener d'appel
   try{net.conn&&net.conn.close();}catch(e){} try{net.peer&&net.peer.destroy();}catch(e){}
   net.conn=null;net.peer=null;net.connected=false;net.role=null;
   net.snap=net.prevSnap=net.view=null;net.remoteInput=null;net._lastPh=null;

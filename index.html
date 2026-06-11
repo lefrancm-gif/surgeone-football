@@ -162,6 +162,13 @@
           </ul>
           <h3 style="margin-top:18px">Joueur 2 (clavier)</h3>
           <p class="hint"><kbd>Flèches</kbd> bouger · <kbd>.</kbd> tir · <kbd>,</kbd> passe · <kbd>P</kbd> lob · <kbd>M</kbd> tacle · <kbd>/</kbd> sprint · <kbd>\</kbd> lent · <kbd>N</kbd> spécial — ou une 2ᵉ manette.</p>
+          <h3 style="margin-top:18px">💬 Chat (en ligne uniquement)</h3>
+          <ul class="keymap">
+            <li><kbd>1</kbd>…<kbd>8</kbd> Chambrage / fair-play rapide (« Et un ! », « Joli geste ! »…)</li>
+            <li><kbd>Entrée</kbd> Écrire un message libre · <kbd>Échap</kbd> annuler</li>
+            <li>🎮 <kbd>D-pad</kbd> ↑↓←→ : 4 chambrages rapides</li>
+            <li>🎤 Bouton micro = <b>voix en direct</b> · les messages reçus sont lus à voix haute</li>
+          </ul>
         </div>
       </div>
       <div class="panel vol-panel">
@@ -308,6 +315,20 @@
         <div id="result-extra" class="result-extra"></div>
         <button class="btn btn-primary" id="result-next">Continuer</button>
       </div>
+    </div>
+
+    <!-- ===== CHAT EN LIGNE (quick-chat + écrit + voix) ===== -->
+    <div id="chat-layer" class="chat-layer">
+      <div id="chat-bubbles" class="chat-bubbles"></div>
+      <div id="chat-dock" class="chat-dock">
+        <button class="chat-mic" id="chat-mic" type="button" title="Micro vocal (live)">🎤</button>
+        <div class="chat-quick" id="chat-quick"></div>
+        <button class="chat-write" id="chat-write" type="button" title="Écrire un message (Entrée)">⌨️</button>
+      </div>
+      <form id="chat-form" class="chat-form" autocomplete="off">
+        <input id="chat-input" maxlength="80" placeholder="Écris un message… (Entrée envoie · Échap annule)"/>
+      </form>
+      <audio id="chat-audio" autoplay playsinline></audio>
     </div>
   </section>
 
